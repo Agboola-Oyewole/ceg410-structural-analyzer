@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Structural Analyzer · CEG 410</title>
+    <meta name="description" content="Interactive structural analysis for CEG 410 (Structural Analysis II), Group 5." />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232456d3'/%3E%3Cpath d='M5 22h22M5 22l5-9h12l5 9M10 13l6 9 6-9M16 22v-9' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="vendor/katex/katex.min.css" />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <script>
+      try {
+        const theme = localStorage.getItem('ceg410:theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" id="brand-mark"></span>
+          <div class="brand-text">
+            <strong>Structural Analyzer</strong>
+            <span>CEG 410 · Group 5</span>
+          </div>
+        </div>
+
+        <nav class="modules" aria-label="Analysis modules">
+          <button class="module is-active" type="button" data-module="truss" aria-current="page">Truss</button>
+          <a class="module" href="beam.html">Beams</a>
+          <a class="module" href="frame.html">Slope-deflection</a>
+          <button class="module" type="button" data-module="Design">Design <span class="soon">Soon</span></button>
+        </nav>
+
+        <div class="top-actions">
+          <button class="btn" type="button" data-action="new" title="New structure"><span data-icon="filePlus"></span><span class="btn-label">New</span></button>
+          <button class="btn" type="button" data-action="open" title="Open a saved file (⌘O)"><span data-icon="folder"></span><span class="btn-label">Open</span></button>
+          <button class="btn" type="button" data-action="save" title="Save to a file (⌘S)"><span data-icon="download"></span><span class="btn-label">Save</span></button>
+          <div class="menu-wrap">
+            <button class="btn" type="button" data-action="examples" aria-haspopup="menu" aria-expanded="false" title="Load an example">
+              <span data-icon="book"></span><span class="btn-label">Examples</span><span data-icon="chevronDown"></span>
+            </button>
+            <div class="menu" id="examples-menu" role="menu" hidden></div>
+          </div>
+          <span class="divider"></span>
+          <button class="icon-btn" type="button" data-action="undo" aria-label="Undo" title="Undo (⌘Z)"><span data-icon="undo"></span></button>
+          <button class="icon-btn" type="button" data-action="redo" aria-label="Redo" title="Redo (⇧⌘Z)"><span data-icon="redo"></span></button>
+          <button class="icon-btn" type="button" data-action="theme" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <aside class="toolbar" id="toolbar" aria-label="Drawing tools"></aside>
+
+        <main class="canvas-wrap" id="canvas-wrap">
+          <div class="tool-options" id="tool-options"></div>
+          <svg id="canvas" tabindex="0" role="application" aria-label="Structure drawing canvas">
+            <g id="layer-grid"></g>
+            <g id="layer-scene"></g>
+            <g id="layer-overlay"></g>
+          </svg>
+
+          <div class="empty-state" id="empty-state" hidden>
+            <svg class="empty-art" viewBox="0 0 150 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 50h130M10 50l22-34h86l22 34M32 16l21 34 21-34 22 34 22-34M53 50V16M74 50V16M96 50V16" opacity=".9" />
+              <circle cx="10" cy="50" r="3.5" fill="currentColor" />
+              <circle cx="140" cy="50" r="3.5" fill="currentColor" />
+            </svg>
+            <h2>Draw your first structure</h2>
+            <p>Pick the Member tool and click on the grid to chain members together, or start from a worked example.</p>
+            <div class="empty-actions">
+              <button class="btn btn-primary" type="button" data-action="start-drawing">Start drawing</button>
+              <button class="btn btn-outline" type="button" data-action="load-first-example">Load an example</button>
+            </div>
+          </div>
+
+          <div class="canvas-banner" id="canvas-banner" role="status" hidden></div>
+          <div class="legend" id="legend" aria-label="Legend" hidden></div>
+
+          <div class="zoom-controls" role="group" aria-label="Zoom">
+            <button class="icon-btn" type="button" data-action="zoom-out" aria-label="Zoom out" title="Zoom out (−)"><span data-icon="zoomOut"></span></button>
+            <button class="zoom-level" type="button" data-action="reset-zoom" id="zoom-level" title="Reset zoom (0)">100%</button>
+            <button class="icon-btn" type="button" data-action="zoom-in" aria-label="Zoom in" title="Zoom in (+)"><span data-icon="zoomIn"></span></button>
+            <button class="icon-btn" type="button" data-action="fit" aria-label="Fit to view" title="Fit to view (F)"><span data-icon="fit"></span></button>
+          </div>
+
+          <div class="toasts" id="toasts" aria-live="polite"></div>
+        </main>
+
+        <aside class="panel" id="panel" aria-label="Properties"></aside>
+      </div>
+
+      <footer class="statusbar">
+        <span class="status-hint" id="status-hint"></span>
+        <span class="status-coords" id="status-coords">x —  y —</span>
+        <label class="status-item" title="Snap to grid (G)"><input type="checkbox" id="snap-toggle" checked /> Snap</label>
+        <label class="status-item status-grid"
+          >Grid
+          <select id="grid-select" aria-label="Grid spacing">
+            <option value="0.25">0.25 m</option>
+            <option value="0.5">0.5 m</option>
+            <option value="1" selected>1 m</option>
+            <option value="2">2 m</option>
+          </select>
+        </label>
+        <span class="status-item status-scale">kN · m</span>
+        <span class="status-item status-save" id="save-status"><span class="save-dot"></span><span>Saved locally</span></span>
+      </footer>
+    </div>
+
+    <input type="file" id="file-input" accept=".json,application/json" hidden />
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

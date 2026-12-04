@@ -1,0 +1,33 @@
+{
+  "app": "ceg410-structural-analyzer",
+  "kind": "beam",
+  "version": 1,
+  "meta": {
+    "title": "Propped cantilever"
+  },
+  "L": 6,
+  "E": 200000000,
+  "I": 0.0001,
+  "supports": [
+    {
+      "id": "smx92iv7ec",
+      "x": 0,
+      "type": "fixed"
+    },
+    {
+      "id": "smx92iv7ed",
+      "x": 6,
+      "type": "roller"
+    }
+  ],
+  "loads": [
+    {
+      "id": "lmx92iv7ee",
+      "type": "udl",
+      "x1": 0,
+      "x2": 6,
+      "w1": 10,
+      "w2": 10
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "app": "ceg410-structural-analyzer",
+  "kind": "beam",
+  "version": 1,
+  "meta": {
+    "title": "Overhanging beam"
+  },
+  "L": 10,
+  "E": 200000000,
+  "I": 0.0001,
+  "supports": [
+    {
+      "id": "smx92iv7d5",
+      "x": 0,
+      "type": "pin"
+    },
+    {
+      "id": "smx92iv7d6",
+      "x": 8,
+      "type": "roller"
+    }
+  ],
+  "loads": [
+    {
+      "id": "lmx92iv7d7",
+      "type": "udl",
+      "x1": 0,
+      "x2": 8,
+      "w1": 4,
+      "w2": 4
+    },
+    {
+      "id": "lmx92iv7d8",
+      "type": "point",
+      "x": 10,
+      "P": 10
+    }
+  ]
+}

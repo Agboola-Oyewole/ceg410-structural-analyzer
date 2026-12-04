@@ -1,0 +1,44 @@
+{
+  "app": "ceg410-structural-analyzer",
+  "kind": "beam",
+  "version": 1,
+  "meta": {
+    "title": "Two-span continuous beam"
+  },
+  "L": 12,
+  "E": 200000000,
+  "I": 0.0001,
+  "supports": [
+    {
+      "id": "smx92iv7ef",
+      "x": 0,
+      "type": "pin"
+    },
+    {
+      "id": "smx92iv7eg",
+      "x": 6,
+      "type": "roller"
+    },
+    {
+      "id": "smx92iv7eh",
+      "x": 12,
+      "type": "roller"
+    }
+  ],
+  "loads": [
+    {
+      "id": "lmx92iv7ei",
+      "type": "udl",
+      "x1": 0,
+      "x2": 12,
+      "w1": 10,
+      "w2": 10
+    },
+    {
+      "id": "lmx92iv7ej",
+      "type": "moment",
+      "x": 9,
+      "M": 15
+    }
+  ]
+}

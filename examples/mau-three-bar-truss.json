@@ -1,0 +1,25 @@
+{
+  "app": "ceg410-structural-analyzer",
+  "version": 1,
+  "meta": {
+    "title": "Textbook three-bar truss (Mau §1.4)",
+    "description": "Mau, Introduction to Structural Analysis, §1.4. E = 70 GPa, A = 1430 mm². The book stops at the unconstrained [K]; a pin at 1, a roller at 3 and 100 kN down at 2 were added to solve it."
+  },
+  "units": { "force": "kN", "length": "m" },
+  "defaults": { "E": 70000000, "A": 0.00143, "I": 0.00008 },
+  "joints": [
+    { "id": "n1", "label": "1", "x": 2, "y": 2 },
+    { "id": "n2", "label": "2", "x": 5, "y": 6 },
+    { "id": "n3", "label": "3", "x": 8, "y": 2 }
+  ],
+  "members": [
+    { "id": "m1", "i": "n1", "j": "n2" },
+    { "id": "m2", "i": "n2", "j": "n3" },
+    { "id": "m3", "i": "n1", "j": "n3" }
+  ],
+  "supports": [
+    { "id": "s1", "node": "n1", "type": "pin" },
+    { "id": "s2", "node": "n3", "type": "roller" }
+  ],
+  "loads": [{ "id": "l1", "node": "n2", "Fx": 0, "Fy": -100 }]
+}

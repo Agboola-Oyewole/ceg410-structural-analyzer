@@ -1,0 +1,39 @@
+{
+  "app": "ceg410-structural-analyzer",
+  "kind": "beam",
+  "version": 1,
+  "meta": {
+    "title": "Simply supported beam"
+  },
+  "L": 8,
+  "E": 200000000,
+  "I": 0.0001,
+  "supports": [
+    {
+      "id": "smx92iv7d1",
+      "x": 0,
+      "type": "pin"
+    },
+    {
+      "id": "smx92iv7d2",
+      "x": 8,
+      "type": "roller"
+    }
+  ],
+  "loads": [
+    {
+      "id": "lmx92iv7d3",
+      "type": "point",
+      "x": 3,
+      "P": 20
+    },
+    {
+      "id": "lmx92iv7d4",
+      "type": "udl",
+      "x1": 4,
+      "x2": 8,
+      "w1": 5,
+      "w2": 5
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "ceg410-structural-analyzer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Interactive structural analysis software for CEG 410 (Structural Analysis II), Group 5",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
