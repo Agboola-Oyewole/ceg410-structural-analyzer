@@ -1,6 +1,7 @@
 // SVG symbols drawn at a fixed screen size: supports and load arrows.
 
 import { fmt } from '../core/format.js';
+import { textBox, lineBox } from './labels.js';
 
 const px = (n) => Math.round(n * 10) / 10;
 
@@ -45,7 +46,7 @@ const LEN = 50;
  * (`sides.v`: −1 above / +1 below, `sides.h`: −1 left / +1 right): either
  * pushing into the joint, or hanging off it when the push side is crowded by members.
  */
-export function loadMarkup(load, [x, y], sides) {
+export function loadMarkup(load, [x, y], sides, placer = null) {
   let out = '';
   if (load.Fy) {
     const s = sides.v;
@@ -53,7 +54,9 @@ export function loadMarkup(load, [x, y], sides) {
     const near = y + s * GAP;
     const far = y + s * (GAP + LEN);
     out += pushing ? arrow(x, far, x, near) : arrow(x, near, x, far);
-    out += `<text class="load-label" x="${px(x)}" y="${px(far + (s < 0 ? -7 : 15))}" text-anchor="middle">${fmt(Math.abs(load.Fy))} kN</text>`;
+    const str = `${fmt(Math.abs(load.Fy))} kN`;
+    out += `<text class="load-label" x="${px(x)}" y="${px(far + (s < 0 ? -7 : 15))}" text-anchor="middle">${str}</text>`;
+    placer?.block(lineBox([x, near], [x, far], 5), textBox(x, far + (s < 0 ? -7 : 15), str, 11.5, 'middle'));
   }
   if (load.Fx) {
     const s = sides.h;
@@ -61,7 +64,9 @@ export function loadMarkup(load, [x, y], sides) {
     const near = x + s * GAP;
     const far = x + s * (GAP + LEN);
     out += pushing ? arrow(far, y, near, y) : arrow(near, y, far, y);
-    out += `<text class="load-label" x="${px((near + far) / 2)}" y="${px(y - 9)}" text-anchor="middle">${fmt(Math.abs(load.Fx))} kN</text>`;
+    const str = `${fmt(Math.abs(load.Fx))} kN`;
+    out += `<text class="load-label" x="${px((near + far) / 2)}" y="${px(y - 9)}" text-anchor="middle">${str}</text>`;
+    placer?.block(lineBox([near, y], [far, y], 5), textBox((near + far) / 2, y - 9, str, 11.5, 'middle'));
   }
   return `<g class="load" data-kind="load" data-id="${load.id}" data-joint="${load.node}">${out}</g>`;
 }
@@ -82,21 +87,59 @@ const sub = (main, s) => `${main}<tspan class="sub" dy="3">${s}</tspan><tspan dy
 /**
  * Support reaction drawn next to its support symbol, pointing the way it
  * actually acts, e.g. "V_A = 30 kN" under a pin with an upward arrow.
+ * Returns the arrow, the space it takes, and its label with spots to try,
+ * best first (the caller places labels once every arrow is down).
+ * `width`: the canvas width, so an arrow with no room moves to the other side.
  */
-export function reactionMarkup(reaction, [x, y], label) {
+export function reactionParts(reaction, [x, y], label, width = Infinity) {
   const v = reaction.value;
-  const text = `${sub(reaction.dir === 'x' ? 'H' : 'V', label)}= ${fmt(Math.abs(v), 2)} kN`;
+  const html = `${sub(reaction.dir === 'x' ? 'H' : 'V', label)}= ${fmt(Math.abs(v), 2)} kN`;
   if (reaction.dir === 'y') {
     const near = y + 40;
     const far = y + 84;
-    const arrowEl = v > 0 ? plainArrow(x, far, x, near, 'reaction-arrow') : plainArrow(x, near, x, far, 'reaction-arrow');
-    return `${arrowEl}<text class="reaction-label" x="${px(x + 9)}" y="${px(far - 4)}">${text}</text>`;
+    const base = far - 4;
+    return {
+      arrow: v > 0 ? plainArrow(x, far, x, near, 'reaction-arrow') : plainArrow(x, near, x, far, 'reaction-arrow'),
+      box: lineBox([x, near], [x, far], 5),
+      html,
+      at: [
+        { x: x + 9, y: base, anchor: 'start' },
+        { x: x - 9, y: base, anchor: 'end' },
+        { x: x + 9, y: base - 18, anchor: 'start' },
+        { x: x - 9, y: base - 18, anchor: 'end' },
+        { x, y: far + 15, anchor: 'middle' },
+        { x, y: far + 31, anchor: 'middle' },
+      ],
+    };
   }
   // Horizontal: level with the support's base (pin) or beyond the wall (rollerX), label underneath.
   const wall = reaction.type === 'rollerX';
-  const yy = wall ? y : y + 14;
+  let yy = wall ? y : y + 14;
   const near = x - (wall ? 46 : 20);
   const far = near - 50;
-  const arrowEl = v > 0 ? plainArrow(far, yy, near, yy, 'reaction-arrow') : plainArrow(near, yy, far, yy, 'reaction-arrow');
-  return `${arrowEl}<text class="reaction-label" x="${px((near + far) / 2)}" y="${px(yy + 18)}" text-anchor="middle">${text}</text>`;
+  let [tail, head] = v > 0 ? [far, near] : [near, far];
+  // no room on the left: the same arrow on the right (under the bars, past a wall)
+  if (far < 3 && 2 * x - near + 3 < width) {
+    const shift = 2 * x - near - far;
+    [tail, head] = [tail + shift, head + shift];
+    if (wall) yy = y + 26;
+  }
+  const [lo, hi] = [Math.min(tail, head), Math.max(tail, head)];
+  const mid = (lo + hi) / 2;
+  return {
+    arrow: plainArrow(tail, yy, head, yy, 'reaction-arrow'),
+    box: lineBox([tail, yy], [head, yy], 5),
+    html,
+    at: [
+      { x: mid, y: yy + 18, anchor: 'middle' },
+      { x: mid, y: yy - 8, anchor: 'middle' },
+      { x: mid, y: yy + 34, anchor: 'middle' },
+      { x: lo - 6, y: yy + 4, anchor: 'end' },
+      { x: hi + 6, y: yy + 4, anchor: 'start' },
+    ],
+  };
 }
+
+/** Space a support's drawing takes up on screen. */
+export const supportSpace = (support, [x, y]) =>
+  support.type === 'rollerX' ? lineBox([x - 30, y], [x - 2, y], 18) : lineBox([x - 18, y + 16], [x + 18, y + 16], 14);

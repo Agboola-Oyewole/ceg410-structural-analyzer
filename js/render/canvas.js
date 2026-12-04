@@ -2,7 +2,8 @@
 
 import { toScreen } from './viewport.js';
 import { jointById, memberGeometry, memberLabel, bounds } from '../engine/model.js';
-import { supportMarkup, loadMarkup, reactionMarkup, plainArrow } from './symbols.js';
+import { supportMarkup, loadMarkup, reactionParts, supportSpace, plainArrow } from './symbols.js';
+import { createPlacer, rect, lineBox } from './labels.js';
 import { fmt, esc } from '../core/format.js';
 import { wedgeBetween, fitInWedge, textWidth, boxesOverlap } from '../core/wedge.js';
 
@@ -216,13 +217,15 @@ function forceText(r) {
  */
 export function sceneMarkup(state, results = {}) {
   const { model, view, selection, settings, cut } = state;
-  const { analysis, section, show } = results;
+  const { analysis, section, show, size } = results;
   const solved = Boolean(show && analysis?.ok);
   const pos = new Map(model.joints.map((j) => [j.id, toScreen(view, j.x, j.y)]));
   const isSel = (kind, id) => selection?.kind === kind && selection.id === id;
   const free = solved && section?.free?.size ? section.free : null;
   const cutSet = new Set(solved ? (section?.cutMembers ?? []) : []);
   const weight = (N) => 2 + (6 * Math.abs(N)) / (analysis.maxAbsN || 1);
+  // reaction labels keep clear of everything else on the drawing and of its edges
+  const placer = createPlacer({ width: size?.w || Infinity, height: size?.h || Infinity });
 
   let members = '';
   let memberLabels = '';
@@ -241,6 +244,7 @@ export function sceneMarkup(state, results = {}) {
     const style = r && r.nature !== 'zero' ? ` style="stroke-width:${px(weight(r.N))}px"` : '';
     const halo = isSel('member', m.id) ? `<line class="member-halo" ${coords}/>` : '';
     members += `<g class="${cls}" data-kind="member" data-id="${m.id}"><line class="hit" ${coords}/>${halo}<line class="member-line" ${coords}${style}/></g>`;
+    placer.block(lineBox(a, b, r && r.nature !== 'zero' ? weight(r.N) / 2 : 2));
 
     const parts = [];
     if (settings.memberLabels) parts.push(memberLabel(model, m));
@@ -277,16 +281,9 @@ export function sceneMarkup(state, results = {}) {
   let supports = '';
   for (const s of model.supports) {
     const p = pos.get(s.node);
-    if (p) supports += supportMarkup(s, p);
-  }
-
-  let reactions = '';
-  if (solved) {
-    for (const r of analysis.reactions) {
-      const p = pos.get(r.node);
-      if (!p || r.value === 0) continue;
-      const markup = reactionMarkup(r, p, esc(r.joint.label));
-      reactions += free && !free.has(r.node) ? `<g class="is-faded">${markup}</g>` : markup;
+    if (p) {
+      supports += supportMarkup(s, p);
+      placer.block(supportSpace(s, p));
     }
   }
 
@@ -317,7 +314,7 @@ export function sceneMarkup(state, results = {}) {
     if (!p) continue;
     const sides = loadSides(model, pos, l);
     sidesByLoad.set(l.id, sides);
-    const markup = loadMarkup(l, p, sides);
+    const markup = loadMarkup(l, p, sides, placer);
     loads += free && !free.has(l.node) ? `<g class="is-faded">${markup}</g>` : markup;
   }
 
@@ -344,6 +341,28 @@ export function sceneMarkup(state, results = {}) {
     if (dirs) {
       const [dx, dy] = dirs.get(j.id);
       jointLabels += `<text class="joint-label${fade}" x="${px(x + dx * 17)}" y="${px(y + dy * 17)}" text-anchor="middle" dominant-baseline="central">${esc(j.label)}</text>`;
+      const hw = textWidth(j.label, 12.5) / 2 + 3;
+      placer.block(rect(x + dx * 17 - hw, y + dy * 17 - 8, x + dx * 17 + hw, y + dy * 17 + 8));
+    }
+    placer.block(rect(x - 6, y - 6, x + 6, y + 6));
+  }
+  placer.block(...labelBoxes);
+
+  // reactions: every arrow first, then their labels in the free spots
+  let reactions = '';
+  if (solved) {
+    const parts = [];
+    for (const r of analysis.reactions) {
+      const p = pos.get(r.node);
+      if (!p || r.value === 0) continue;
+      const part = reactionParts(r, p, esc(r.joint.label), size?.w || Infinity);
+      placer.block(part.box);
+      parts.push({ ...part, faded: free && !free.has(r.node) });
+    }
+    for (const { arrow, html, at, faded } of parts) {
+      const c = placer.place(html, 11.5, at);
+      const markup = `${arrow}<text class="reaction-label" x="${px(c.x)}" y="${px(c.y)}"${c.anchor === 'start' ? '' : ` text-anchor="${c.anchor}"`}>${html}</text>`;
+      reactions += faded ? `<g class="is-faded">${markup}</g>` : markup;
     }
   }
 

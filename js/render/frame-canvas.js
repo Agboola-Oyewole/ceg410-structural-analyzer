@@ -8,6 +8,8 @@ import { memberAxis, pieceAt } from '../engine/frame.js';
 import { poly } from '../engine/beam.js';
 import { plainArrow } from './symbols.js';
 import { fmt, esc } from '../core/format.js';
+import { textWidth } from '../core/wedge.js';
+import { createPlacer, rect, textBox, lineBox } from './labels.js';
 
 const px = (n) => Math.round(n * 10) / 10;
 const scr = (v) => [v[0], -v[1]]; // world direction → screen direction
@@ -62,11 +64,49 @@ export function supportSide(model, s) {
   return dirs.some((d) => d[0] > 0) ? 'left' : 'right';
 }
 
-export function supportMarkup(model, s, [x, y], cls = '') {
+/** Notes beside a support: a given settlement Δ and a given rotation θ. */
+function supportNotes(s) {
+  const out = [];
+  if (Math.abs(s.settle ?? 0) > 1e-12) out.push(`Δ ${fmt(s.settle * 1000, 2)} mm ${s.settle > 0 ? '↓' : '↑'}`);
+  if (s.type === 'fixed' && Math.abs(s.rotate ?? 0) > 1e-12) out.push(`θ ${fmt(s.rotate, 4)} rad ${s.rotate > 0 ? '↻' : '↺'}`);
+  return out;
+}
+
+/** Space a support's drawing takes up on screen. */
+const supportBox = (side, x, y) =>
+  ({ down: rect(x - 20, y + 2, x + 20, y + 30), up: rect(x - 20, y - 30, x + 20, y - 2), left: rect(x - 30, y - 20, x - 2, y + 20), right: rect(x + 2, y - 20, x + 30, y + 20) })[side];
+
+/** Spots for a support note, best first: beside the support, away from its members. */
+function noteSpots(side, x, y) {
+  if (side === 'left' || side === 'right') {
+    // behind the wall, under or over it, else beside the joint on the member's side
+    const sx = side === 'left' ? -1 : 1;
+    const anchor = sx > 0 ? 'end' : 'start';
+    return [
+      ...[8, 24].map((d) => ({ x: x + sx * 34, y: y + d, anchor: sx > 0 ? 'start' : 'end' })),
+      ...[36, -26, 52, -42].map((d) => ({ x: x + sx * 16, y: y + d, anchor: 'middle' })),
+      ...[36, 52, -26, 68].map((d) => ({ x: x - sx * 10, y: y + d, anchor })),
+    ];
+  }
+  const rows = side === 'down' ? [34, 50, 66] : [-26, -42, -58];
+  const other = side === 'down' ? -12 : 22;
+  return [
+    ...rows.map((d) => ({ x: x + 22, y: y + d, anchor: 'start' })),
+    ...rows.map((d) => ({ x: x - 22, y: y + d, anchor: 'end' })),
+    { x: x + 22, y: y + other, anchor: 'start' },
+    { x: x - 22, y: y + other, anchor: 'end' },
+  ];
+}
+
+/** A support; with a placer its notes take free spots, else they sit to its right. */
+export function supportMarkup(model, s, [x, y], cls = '', placer = null) {
   const side = supportSide(model, s);
-  let settle = Math.abs(s.settle ?? 0) > 1e-12 ? `<text class="load-label" x="${px(x + 22)}" y="${px(y + 34)}">Δ ${fmt(s.settle * 1000, 2)} mm ${s.settle > 0 ? '↓' : '↑'}</text>` : '';
-  if (s.type === 'fixed' && Math.abs(s.rotate ?? 0) > 1e-12) settle += `<text class="load-label" x="${px(x + 22)}" y="${px(y + (settle ? 50 : 34))}">θ ${fmt(s.rotate, 4)} rad ${s.rotate > 0 ? '↻' : '↺'}</text>`;
-  return `<g class="support${cls}" data-kind="support" data-id="${s.id}" data-joint="${s.node}"><g transform="translate(${px(x)} ${px(y)}) rotate(${ROT[side]})">${SUPPORT_BODY[s.type] ?? ''}</g>${settle}</g>`;
+  let notes = '';
+  supportNotes(s).forEach((str, i) => {
+    const c = placer ? placer.place(str, 11.5, noteSpots(side, x, y)) : { x: x + 22, y: y + 34 + 16 * i, anchor: 'start' };
+    notes += `<text class="load-label" x="${px(c.x)}" y="${px(c.y)}"${c.anchor === 'start' ? '' : ` text-anchor="${c.anchor}"`}>${str}</text>`;
+  });
+  return `<g class="support${cls}" data-kind="support" data-id="${s.id}" data-joint="${s.node}"><g transform="translate(${px(x)} ${px(y)}) rotate(${ROT[side]})">${SUPPORT_BODY[s.type] ?? ''}</g>${notes}</g>`;
 }
 
 /** Exaggeration for the deflected shape: the largest movement drawn as ~8% of the frame. */
@@ -108,7 +148,7 @@ function freeDir(model, pos, id, extra = []) {
 }
 
 /** Member loads of one member, drawn on its + side (above beams, left of columns). */
-export function memberLoadMarkup(model, view, l, { wMax = 1, cls = '', ghost = false } = {}) {
+export function memberLoadMarkup(model, view, l, { wMax = 1, cls = '', ghost = false, placer = null } = {}) {
   const m = model.members.find((q) => q.id === l.member);
   if (!m) return '';
   const ax = memberAxis(model, m);
@@ -122,7 +162,9 @@ export function memberLoadMarkup(model, view, l, { wMax = 1, cls = '', ghost = f
     const [t, h] = [off(p, 58), off(p, 6)];
     out += l.P >= 0 ? arrow(t[0], t[1], h[0], h[1]) : arrow(h[0], h[1], t[0], t[1]);
     const lp = off(p, 66);
-    out += `<text class="load-label" x="${px(lp[0])}" y="${px(lp[1] + (n[0] ? 4 : 0))}" text-anchor="${side}">${fmt(Math.abs(l.P), 2)} kN</text>`;
+    const str = `${fmt(Math.abs(l.P), 2)} kN`;
+    out += `<text class="load-label" x="${px(lp[0])}" y="${px(lp[1] + (n[0] ? 4 : 0))}" text-anchor="${side}">${str}</text>`;
+    placer?.block(lineBox(t, h, 5), textBox(lp[0], lp[1] + (n[0] ? 4 : 0), str, 11.5, side));
   } else {
     const hgt = (w) => 12 + (26 * Math.abs(w)) / (wMax || 1);
     const x2 = Math.min(l.x2, ax.L);
@@ -150,13 +192,16 @@ export function memberLoadMarkup(model, view, l, { wMax = 1, cls = '', ghost = f
     const str = Math.abs(l.w1 - l.w2) < 1e-9 ? `${fmt(Math.abs(l.w1), 2)} kN/m` : `${fmt(l.w1, 2)} → ${fmt(l.w2, 2)} kN/m`;
     const mid = off([(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2], 6 + Math.max(hgt(l.w1), hgt(w(x2))) + 9);
     out += `<text class="load-label" x="${px(mid[0])}" y="${px(mid[1] + (n[0] ? 4 : 0))}" text-anchor="${side}">${str}</text>`;
+    const xs = [b1[0], b2[0], t1[0], t2[0]];
+    const ys = [b1[1], b2[1], t1[1], t2[1]];
+    placer?.block(rect(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)), textBox(mid[0], mid[1] + (n[0] ? 4 : 0), str, 11.5, side));
   }
   if (ghost) return `<g class="ghost">${out}</g>`;
   return `<g class="load mload${cls}" data-kind="mload" data-id="${l.id}">${out}</g>`;
 }
 
 /** A joint load: Fx and Fy arrows pushing on the joint (or hanging off it when that side is busy), M as a turn. */
-function jointLoadMarkup(model, pos, l, cls) {
+function jointLoadMarkup(model, pos, l, cls, placer) {
   const [x, y] = pos.get(l.node);
   const busy = { up: false, down: false, left: false, right: false };
   for (const m of model.members) {
@@ -179,7 +224,9 @@ function jointLoadMarkup(model, pos, l, cls) {
     const pushing = (l.Fx > 0 ? 1 : -1) === -side;
     const [near, far] = [x + side * G, x + side * (G + LEN)];
     out += pushing ? arrow(far, y, near, y) : arrow(near, y, far, y);
-    out += `<text class="load-label" x="${px((near + far) / 2)}" y="${px(y - 9)}" text-anchor="middle">${fmt(Math.abs(l.Fx), 2)} kN</text>`;
+    const str = `${fmt(Math.abs(l.Fx), 2)} kN`;
+    out += `<text class="load-label" x="${px((near + far) / 2)}" y="${px(y - 9)}" text-anchor="middle">${str}</text>`;
+    placer?.block(lineBox([near, y], [far, y], 5), textBox((near + far) / 2, y - 9, str, 11.5, 'middle'));
   }
   if (l.Fy) {
     let side = l.Fy < 0 ? -1 : 1;
@@ -187,12 +234,16 @@ function jointLoadMarkup(model, pos, l, cls) {
     const pushing = (l.Fy < 0 ? 1 : -1) === -side;
     const [near, far] = [y + side * G, y + side * (G + LEN)];
     out += pushing ? arrow(x, far, x, near) : arrow(x, near, x, far);
-    out += `<text class="load-label" x="${px(x + 8)}" y="${px(far + (side < 0 ? 4 : 10))}">${fmt(Math.abs(l.Fy), 2)} kN</text>`;
+    const str = `${fmt(Math.abs(l.Fy), 2)} kN`;
+    out += `<text class="load-label" x="${px(x + 8)}" y="${px(far + (side < 0 ? 4 : 10))}">${str}</text>`;
+    placer?.block(lineBox([x, near], [x, far], 5), textBox(x + 8, far + (side < 0 ? 4 : 10), str, 11.5));
   }
   if (l.M) {
     out += `<circle class="hit" cx="${px(x)}" cy="${px(y)}" r="22"/>`;
     out += turn(x, y, 20, l.M > 0, 'load-turn', 'load-head');
-    out += `<text class="load-label" x="${px(x + 24)}" y="${px(y - 20)}">${fmt(Math.abs(l.M), 2)} kN·m</text>`;
+    const str = `${fmt(Math.abs(l.M), 2)} kN·m`;
+    out += `<text class="load-label" x="${px(x + 24)}" y="${px(y - 20)}">${str}</text>`;
+    placer?.block(textBox(x + 24, y - 20, str, 11.5));
   }
   return `<g class="load${cls}" data-kind="load" data-id="${l.id}" data-joint="${l.node}">${out}</g>`;
 }
@@ -201,12 +252,15 @@ function jointLoadMarkup(model, pos, l, cls) {
  * The frame. With `show` and a solved analysis, the diagram chosen in
  * settings (M on the tension side, or V), the deflected shape and the reactions.
  */
-export function frameSceneMarkup(state, { analysis, show } = {}) {
+export function frameSceneMarkup(state, { analysis, show, size } = {}) {
   const { model, view, selection, settings } = state;
   const solved = Boolean(show && analysis?.ok);
   const pos = new Map(model.joints.map((j) => [j.id, toScreen(view, j.x, j.y)]));
   const isSel = (kind, id) => selection?.kind === kind && selection.id === id;
   const fade = solved ? ' is-faded-soft' : '';
+  const W = size?.w || Infinity;
+  // labels are placed in order of importance; each keeps clear of what came before
+  const placer = createPlacer({ width: W, height: size?.h || Infinity });
 
   let members = '';
   let labels = '';
@@ -219,6 +273,7 @@ export function frameSceneMarkup(state, { analysis, show } = {}) {
     const ax = memberAxis(model, m);
     const bad = !ax.horizontal && !ax.vertical;
     members += `<g class="member frame-member${sel ? ' is-selected' : ''}${bad ? ' is-sloping' : ''}" data-kind="member" data-id="${m.id}"><line class="hit" ${coords}/>${sel ? `<line class="member-halo" ${coords}/>` : ''}<line class="member-line" ${coords}/></g>`;
+    placer.block(lineBox(a, b));
     if (settings.dims !== false) {
       const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const n = scr(ax.yp).map((v) => -v); // − side: below beams, right of columns (loads go on the + side)
@@ -227,24 +282,13 @@ export function frameSceneMarkup(state, { analysis, show } = {}) {
       const angle = vertical ? -90 : 0;
       const [tx, ty] = [mx + n[0] * 14, my + n[1] * 14];
       labels += `<text class="member-length${fade}" x="${px(tx)}" y="${px(ty)}" text-anchor="middle" dominant-baseline="central"${angle ? ` transform="rotate(${angle} ${px(tx)} ${px(ty)})"` : ''}>${esc(str)}</text>`;
+      placer.block({ cx: tx, cy: ty, hw: (str.length * 6.4) / 2 + 2, hh: 7, ang: vertical ? Math.PI / 2 : 0 });
     }
   }
 
-  let supports = '';
-  for (const s of model.supports) {
-    const p = pos.get(s.node);
-    if (p) supports += supportMarkup(model, s, p, isSel('joint', s.node) ? ' is-selected' : '');
-  }
-
-  let loads = '';
-  const wMax = Math.max(1e-9, ...model.memberLoads.filter((q) => q.type === 'udl').flatMap((q) => [Math.abs(q.w1), Math.abs(q.w2)]));
-  for (const l of model.memberLoads) loads += memberLoadMarkup(model, view, l, { wMax, cls: isSel('mload', l.id) ? ' is-selected' : '' });
-  for (const l of model.loads) if (pos.get(l.node)) loads += jointLoadMarkup(model, pos, l, isSel('joint', l.node) ? ' is-selected' : '');
-
-  // joints and labels
+  // joints and their labels
   let joints = '';
   let jointLabels = '';
-  const labelBoxes = [];
   for (const j of model.joints) {
     const [x, y] = pos.get(j.id);
     const sel = isSel('joint', j.id);
@@ -259,19 +303,122 @@ export function frameSceneMarkup(state, { analysis, show } = {}) {
     if (l?.Fx) extra.push(Math.PI);
     if (l?.Fy) extra.push(-Math.PI / 2);
     const [dx, dy] = freeDir(model, pos, j.id, extra);
-    const r = s ? 22 : 17;
+    // clear of the moment-reaction arc drawn round a fixed support
+    const r = solved && s?.type === 'fixed' ? 38 : s ? 22 : 17;
     const [lx, ly] = [x + dx * r, y + dy * r];
-    labelBoxes.push({ l: lx - j.label.length * 4.5 - 3, r: lx + j.label.length * 4.5 + 3, y: ly + 4 });
+    const hw = textWidth(j.label, 12.5) / 2 + 3;
+    placer.block(rect(x - 6, y - 6, x + 6, y + 6), rect(lx - hw, ly - 8, lx + hw, ly + 8));
     jointLabels += `<text class="joint-label" x="${px(lx)}" y="${px(ly)}" text-anchor="middle" dominant-baseline="central">${esc(j.label)}</text>`;
   }
+  for (const s of model.supports) {
+    const p = pos.get(s.node);
+    if (p) placer.block(supportBox(supportSide(model, s), ...p));
+  }
 
-  // results
+  let loads = '';
+  const wMax = Math.max(1e-9, ...model.memberLoads.filter((q) => q.type === 'udl').flatMap((q) => [Math.abs(q.w1), Math.abs(q.w2)]));
+  for (const l of model.memberLoads) loads += memberLoadMarkup(model, view, l, { wMax, cls: isSel('mload', l.id) ? ' is-selected' : '', placer });
+  for (const l of model.loads) if (pos.get(l.node)) loads += jointLoadMarkup(model, pos, l, isSel('joint', l.node) ? ' is-selected' : '', placer);
+
+  // reaction arrows (their labels wait until every arrow is down)
+  let reactions = '';
+  const reactionLabels = [];
+  if (solved) {
+    for (const r of analysis.reactions) {
+      if (Math.abs(r.value) < 1e-9) continue;
+      const [x, y] = pos.get(r.joint.id);
+      const side = supportSide(model, r.support);
+      const below = side !== 'up';
+      const wall = side === 'left' || side === 'right';
+      const val = fmt(Math.abs(r.value), 2);
+      if (r.kind === 'V') {
+        const [near, far] = below ? [y + 40, y + 88] : [y - 40, y - 88];
+        const up = r.value > 0;
+        reactions += below === up ? plainArrow(x, far, x, near, 'reaction-arrow') : plainArrow(x, near, x, far, 'reaction-arrow');
+        placer.block(lineBox([x, near], [x, far], 5));
+        const base = below ? far - 4 : far + 12;
+        const back = below ? -18 : 18; // nearer the joint
+        reactionLabels.push({
+          html: `${sub('V', r.joint.label)}= ${val} kN`,
+          at: [
+            { x: x + 9, y: base, anchor: 'start' },
+            { x: x - 9, y: base, anchor: 'end' },
+            { x: x + 9, y: base + back, anchor: 'start' },
+            { x: x - 9, y: base + back, anchor: 'end' },
+            { x, y: below ? far + 15 : far - 6, anchor: 'middle' },
+          ],
+        });
+      } else if (r.kind === 'H') {
+        const yy = side === 'up' ? y : y + 30;
+        const toRight = r.value > 0;
+        const [near, far] = toRight ? [x - 22, x - 74] : [x + 22, x + 74];
+        let [tail, head] = [far, near]; // pushing on the support
+        // no room on that side: draw it on the other side, pulling the same way
+        const off = (v) => v < 3 || v > W - 3;
+        if (off(far) && !off(2 * x - far)) [tail, head] = [2 * x - near, 2 * x - far];
+        reactions += plainArrow(tail, yy, head, yy, 'reaction-arrow');
+        placer.block(lineBox([tail, yy], [head, yy], 5));
+        const [lo, hi] = [Math.min(tail, head), Math.max(tail, head)];
+        const mid = (lo + hi) / 2;
+        reactionLabels.push({
+          html: `${sub('H', r.joint.label)}= ${val} kN`,
+          at: [
+            { x: mid, y: yy + 17, anchor: 'middle' },
+            { x: mid, y: yy - 8, anchor: 'middle' },
+            { x: mid, y: yy + 33, anchor: 'middle' },
+            { x: lo - 6, y: yy + 4, anchor: 'end' },
+            { x: hi + 6, y: yy + 4, anchor: 'start' },
+          ],
+        });
+      } else {
+        reactions += turn(x, y, 27, r.value > 0, 'reaction-turn-line', 'reaction-turn-head');
+        placer.block(rect(x - 30, y - 30, x + 30, y + 20));
+        let at;
+        if (wall) {
+          const sx = side === 'right' ? -1 : 1;
+          const anchor = sx > 0 ? 'start' : 'end';
+          at = [46, -34, 62, -50].map((d) => ({ x: x + sx * 30, y: y + d, anchor }));
+        } else {
+          at = [-26, -42, 46, 62].flatMap((d) => [
+            { x: x + 30, y: y + d, anchor: 'start' },
+            { x: x - 30, y: y + d, anchor: 'end' },
+          ]);
+        }
+        reactionLabels.push({ html: `${sub('M', r.joint.label)}= ${val} kN·m`, at });
+      }
+    }
+  }
+
+  let supports = '';
+  for (const s of model.supports) {
+    const p = pos.get(s.node);
+    if (p) supports += supportMarkup(model, s, p, isSel('joint', s.node) ? ' is-selected' : '', placer);
+  }
+  // diagram values take their spot right by the curve first; reaction labels
+  // (which have more places to go) come next, then the values still waiting
+  const what = settings.diagram ?? 'M';
+  const diag = solved && (what === 'M' || what === 'V') ? diagramMarkup(analysis, view, what) : null;
+  const tryValues = (pick) => {
+    for (const v of diag?.values ?? []) if (!v.c) v.c = placer.place(v.str, 10.5, pick(v.at), { force: false, w: v.str.length * 6.4 });
+  };
+  tryValues((at) => at.slice(0, 2));
+  for (const { html, at } of reactionLabels) {
+    const c = placer.place(html, 11.5, at);
+    reactions += `<text class="reaction-label" x="${px(c.x)}" y="${px(c.y)}"${c.anchor === 'start' ? '' : ` text-anchor="${c.anchor}"`}>${html}</text>`;
+  }
+  tryValues((at) => at.slice(2));
+
   let diagram = '';
   let deflected = '';
-  let reactions = '';
   if (solved) {
-    const what = settings.diagram ?? 'M';
-    if (what === 'M' || what === 'V') diagram = diagramMarkup(analysis, view, what, labelBoxes);
+    if (diag) {
+      diagram = diag.fills + diag.lines;
+      for (const v of diag.values) {
+        if (!v.c) continue;
+        if (v.dot) diagram += `<circle class="diag-dot" cx="${px(v.dot[0])}" cy="${px(v.dot[1])}" r="3"/>`;
+        diagram += `<text class="diag-value" x="${px(v.c.x)}" y="${px(v.c.y)}" text-anchor="${v.c.anchor}">${v.str}</text>`;
+      }
+    }
     if (settings.deflected !== false) {
       const k = frameDeflectionScale(model, analysis);
       if (k) {
@@ -289,43 +436,20 @@ export function frameSceneMarkup(state, { analysis, show } = {}) {
         deflected = `<path class="deflected" d="${d}"/>`;
       }
     }
-    for (const r of analysis.reactions) {
-      if (Math.abs(r.value) < 1e-9) continue;
-      const [x, y] = pos.get(r.joint.id);
-      const side = supportSide(model, r.support);
-      const below = side !== 'up';
-      const wall = side === 'left' || side === 'right';
-      if (r.kind === 'V') {
-        const [near, far] = below ? [y + 40, y + 88] : [y - 40, y - 88];
-        const up = r.value > 0;
-        reactions += below === up ? plainArrow(x, far, x, near, 'reaction-arrow') : plainArrow(x, near, x, far, 'reaction-arrow');
-        reactions += `<text class="reaction-label" x="${px(x + 9)}" y="${px(below ? far - 4 : far + 12)}">${sub('V', r.joint.label)}= ${fmt(Math.abs(r.value), 2)} kN</text>`;
-      } else if (r.kind === 'H') {
-        const yy = below && !wall ? y + 30 : y;
-        const toRight = r.value > 0;
-        const [near, far] = toRight ? [x - 22, x - 74] : [x + 22, x + 74];
-        reactions += plainArrow(far, yy, near, yy, 'reaction-arrow');
-        reactions += `<text class="reaction-label" x="${px((near + far) / 2)}" y="${px(yy + 17)}" text-anchor="middle">${sub('H', r.joint.label)}= ${fmt(Math.abs(r.value), 2)} kN</text>`;
-      } else {
-        reactions += turn(x, y, 27, r.value > 0, 'reaction-turn-line', 'reaction-turn-head');
-        reactions += `<text class="reaction-label" x="${px(x + (side === 'right' ? -30 : 30))}" y="${px(wall ? y + 46 : y - 26)}" text-anchor="${side === 'right' ? 'end' : 'start'}">${sub('M', r.joint.label)}= ${fmt(Math.abs(r.value), 2)} kN·m</text>`;
-      }
-    }
   }
 
   return `<g class="diagram">${diagram}</g>${deflected}${members}${supports}${reactions}${loads}${joints}${labels}${jointLabels}`;
 }
 
-/** BMD (tension side) or SFD (+ above beams, left of columns) along every member. */
-function diagramMarkup(a, view, what, taken = []) {
+/** BMD (tension side) or SFD (+ above beams, left of columns) along every member; its values come with spots to try. */
+function diagramMarkup(a, view, what) {
   let vmax = 1e-9;
   for (const m of a.members) for (const s of m.segments) for (let i = 0; i <= 8; i++) vmax = Math.max(vmax, Math.abs(poly.at(what === 'V' ? s.V : s.M, s.x0 + ((s.x1 - s.x0) * i) / 8)));
   const amp = 56 / vmax;
   const sign = what === 'M' ? -1 : 1;
   let fills = '';
   let lines = '';
-  let values = '';
-  const placed = [...taken];
+  const values = [];
   for (const m of a.members) {
     const n = scr(m.yp).map((v) => v * sign);
     const base = (s) => toScreen(view, m.i.x + m.dir[0] * s, m.i.y + m.dir[1] * s);
@@ -364,7 +488,7 @@ function diagramMarkup(a, view, what, taken = []) {
       fills += `<path class="diag-fill ${r.sg >= 0 ? 'is-pos' : 'is-neg'}" d="M${px(a0[0])} ${px(a0[1])}L${r.pts.map(([s, v]) => pt(s, v).map(px).join(' ')).join('L')}L${px(a1[0])} ${px(a1[1])}Z"/>`;
     }
     lines += `<path class="diag-line" d="M${pts.map(([s, v]) => pt(s, v).map(px).join(' ')).join('L')}"/>`;
-    // values at the ends and peaks
+    // values at the ends and peaks: beside the curve, or further out or along if that is taken
     const first = m.segments[0];
     const last = m.segments.at(-1);
     const marks = [
@@ -377,19 +501,18 @@ function diagramMarkup(a, view, what, taken = []) {
       if (Math.abs(mk.v) < 5e-3) continue;
       const p = pt(mk.s, mk.v);
       const out = Math.sign(mk.v);
-      const q = [p[0] + n[0] * out * 10 + along[0] * mk.inset * 10, p[1] + n[1] * out * 10 + along[1] * mk.inset * 10 + 4];
       const str = fmt(mk.v, 2);
-      const w = str.length * 6.6;
       const dirx = n[0] * out;
       const anchor = Math.abs(dirx) > 0.5 ? (dirx > 0 ? 'start' : 'end') : 'middle';
-      const left = anchor === 'start' ? q[0] : anchor === 'end' ? q[0] - w : q[0] - w / 2;
-      if (placed.some((b) => left < b.r + 3 && left + w > b.l - 3 && Math.abs(b.y - q[1]) < 13)) continue;
-      placed.push({ l: left, r: left + w, y: q[1] });
-      if (mk.peak) values += `<circle class="diag-dot" cx="${px(p[0])}" cy="${px(p[1])}" r="3"/>`;
-      values += `<text class="diag-value" x="${px(q[0])}" y="${px(q[1])}" text-anchor="${anchor}">${str}</text>`;
+      const tries = mk.inset ? [[10, 10], [24, 10], [10, 28], [24, 28]] : [[10, 0], [24, 0], [10, 24], [10, -24]];
+      const at = tries.map(([o, sh]) => {
+        const k = mk.inset ? mk.inset * sh : sh;
+        return { x: p[0] + n[0] * out * o + along[0] * k, y: p[1] + n[1] * out * o + along[1] * k + 4, anchor };
+      });
+      values.push({ str, at, dot: mk.peak ? p : null });
     }
   }
-  return fills + lines + values;
+  return { fills, lines, values };
 }
 
 // ───────────────────────── overlay (previews) ─────────────────────────

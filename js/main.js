@@ -84,7 +84,7 @@ function flush() {
     fullDirty = false;
     layers.grid.innerHTML = gridMarkup(state.view, size.w, size.h, state.settings.grid);
     const show = state.panelTab !== 'properties';
-    layers.scene.innerHTML = sceneMarkup(state, show ? { analysis: getAnalysis(), section: getSection(), show } : {});
+    layers.scene.innerHTML = sceneMarkup(state, show ? { analysis: getAnalysis(), section: getSection(), show, size } : {});
     panel.render();
     toolbar.render();
     renderChrome();

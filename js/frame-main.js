@@ -100,7 +100,7 @@ function flush() {
   if (fullDirty) {
     fullDirty = false;
     layers.grid.innerHTML = gridMarkup(state.view, size.w, size.h, state.settings.grid);
-    layers.scene.innerHTML = frameSceneMarkup(state, { analysis: a, show });
+    layers.scene.innerHTML = frameSceneMarkup(state, { analysis: a, show, size });
     panel.render();
     toolbar.render();
     renderChrome(a, show);
