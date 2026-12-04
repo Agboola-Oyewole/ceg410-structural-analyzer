@@ -23,6 +23,8 @@ export const icons = {
   download: icon('<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 20h14"/>'),
   book: icon('<path d="M4 19.5V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0-2 2.5z"/><path d="M4 19.5A2 2 0 0 0 6 21h14v-4"/><path d="M8.5 7.5h7"/>'),
   chevronDown: icon('<path d="m6 9 6 6 6-6"/>'),
+  chevronUp: icon('<path d="m6 15 6-6 6 6"/>'),
+  more: icon('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
   x: icon('<path d="M18 6 6 18M6 6l12 12"/>'),
   check: icon('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   alert: icon('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>'),

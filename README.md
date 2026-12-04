@@ -54,7 +54,9 @@ The panel on the right has three tabs:
 
 Everything re-solves live as you edit. Indeterminate trusses (m + r > 2j) are solved with the direct stiffness method using each member's E and A.
 
-Work autosaves in the browser. **Save** downloads a `.json` file that **Open** (or drag-and-drop) loads back.
+Work autosaves in the browser. **Save** downloads a `.json` file that **Open** (or drag-and-drop) loads back, so you can keep a structure or send it to someone.
+
+**On a phone:** the canvas fills the screen. Switch pages from the menu at the top left; New, Open, Save and light/dark are under **⋯**. Tap **Properties**, **Results** or **Working** at the bottom to slide the panel up halfway (the drawing stays visible above it). The arrow makes it full screen; ✕ or tapping the open tab closes it. Pinch with two fingers to zoom.
 
 ## Beams
 

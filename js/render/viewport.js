@@ -22,7 +22,7 @@ export function zoomAt(view, factor, sx, sy) {
 }
 
 /** View that frames the model bounds (or a default origin when empty). */
-export function fitView(bounds, width, height, { pad = 96, maxScale = 160 } = {}) {
+export function fitView(bounds, width, height, { pad = Math.min(96, Math.max(36, Math.min(width, height) * 0.14)), maxScale = 160 } = {}) {
   if (!bounds) return { scale: DEFAULT_SCALE, ox: Math.min(120, width * 0.15), oy: height - Math.min(140, height * 0.25) };
   const bw = Math.max(bounds.maxX - bounds.minX, 1);
   const bh = Math.max(bounds.maxY - bounds.minY, 1);

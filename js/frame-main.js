@@ -11,6 +11,7 @@ import { gridMarkup } from './render/canvas.js';
 import { frameSceneMarkup, frameOverlayMarkup, frameDeflectionScale } from './render/frame-canvas.js';
 import { createFrameEditor } from './ui/frame-editor.js';
 import { createFramePanel } from './ui/frame-panel.js';
+import { initMobile } from './ui/mobile.js';
 import { createFrameToolbar, frameHint } from './ui/frame-toolbar.js';
 import { createToaster } from './ui/toast.js';
 import { icons } from './ui/icons.js';
@@ -182,7 +183,8 @@ function fittedView() {
   const b = M.bounds(store.state.model);
   if (!b) return fitView(null, size.w, size.h);
   const show = showing() && getAnalysis().ok;
-  const [top, bottom, side] = show ? [140, 150, 150] : [140, 100, 120];
+  // room for loads above and reactions below; less on a small screen
+  const [top, bottom, side] = (show ? [140, 150, 150] : [140, 100, 120]).map((v, i) => Math.min(v, i === 2 ? Math.max(48, size.w * 0.15) : Math.max(84, size.h * 0.21)));
   const [bw, bh] = [Math.max(b.maxX - b.minX, 1), Math.max(b.maxY - b.minY, 1)];
   const scale = Math.min(120, Math.max(MIN_SCALE, Math.min((size.w - 2 * side) / bw, (size.h - top - bottom) / bh)));
   const avail = size.h - top - bottom;
@@ -289,6 +291,7 @@ const actions = {
 // ───────── components ─────────
 
 const panel = createFramePanel({ root: $('#panel'), store, toast, actions, analysis: getAnalysis });
+initMobile({ store });
 const toolbar = createFrameToolbar({ railEl: $('#toolbar'), optionsEl: $('#tool-options'), store, ui, actions, toast });
 createFrameEditor({ svg, store, ui, toast, requestRender, actions });
 

@@ -10,6 +10,7 @@ import { createView, fitView, zoomAt, DEFAULT_SCALE } from './render/viewport.js
 import { gridMarkup, sceneMarkup, overlayMarkup, deflectionScale } from './render/canvas.js';
 import { createEditor } from './ui/editor.js';
 import { createPanel } from './ui/panel.js';
+import { initMobile } from './ui/mobile.js';
 import { createToolbar, hintFor } from './ui/toolbar.js';
 import { createToaster } from './ui/toast.js';
 import { icons } from './ui/icons.js';
@@ -38,6 +39,7 @@ const restored = files.restoreAutosave();
 const store = createStore({ model: restored ?? createModel(), view: createView() });
 const ui = { cursor: null, world: null, snap: null, hoverJoint: null, chainStart: null, drag: null, spaceDown: false };
 const size = { w: 0, h: 0 };
+let autoView = null; // the last fitted view: kept fitted on resize until the user pans or zooms
 
 // ───────── analysis (re-run only when the model changes) ─────────
 
@@ -221,7 +223,9 @@ const actions = {
     );
   },
   fit() {
-    store.set({ view: fitView(bounds(store.state.model), size.w, size.h) });
+    if (!size.w || !size.h) return;
+    autoView = fitView(bounds(store.state.model), size.w, size.h);
+    store.set({ view: autoView });
   },
   zoomBy(factor) {
     store.set({ view: zoomAt(store.state.view, factor, size.w / 2, size.h / 2) });
@@ -271,6 +275,7 @@ const actions = {
 // ───────── components ─────────
 
 const panel = createPanel({ root: $('#panel'), store, toast, actions, results: { analysis: getAnalysis, section: getSection } });
+initMobile({ store });
 const toolbar = createToolbar({ railEl: $('#toolbar'), optionsEl: $('#tool-options'), store, ui, actions, toast });
 createEditor({ svg, store, ui, toast, requestRender, actions });
 
@@ -388,13 +393,14 @@ new ResizeObserver(() => {
   if (!size.w || !size.h) return;
   if (!initialized) {
     initialized = true;
-    store.set({ view: fitView(bounds(store.state.model), size.w, size.h) });
+    actions.fit();
     if (restored?.joints.length) toast('Restored your last structure.');
     return;
   }
   // Keep the middle of the drawing in the middle when the canvas changes size
   // (e.g. the panel widens for the calculation sheet).
   const { view } = store.state;
+  if (view === autoView) return actions.fit();
   store.set({ view: { ...view, ox: view.ox + (size.w - prev.w) / 2, oy: view.oy + (size.h - prev.h) / 2 } });
 }).observe(canvasWrap);
 

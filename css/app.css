@@ -2152,42 +2152,238 @@ button.w-card-head:hover {
   }
 }
 
+/* Phone-only controls (js/ui/mobile.js). On wider screens they stay out of
+   the way: the switcher, the "⋯" button and the sheet buttons are hidden, and
+   the "⋯" menu's buttons sit in the top bar as before. */
+.module-pick,
+.more-btn,
+.sheet-grip,
+.sheet-btn {
+  display: none;
+}
+.more-wrap,
+.more-menu {
+  display: contents;
+}
+.top-actions [data-action="theme"] {
+  order: 1;
+}
+
+/* Phones and small tablets: canvas first; the panel is a bottom sheet whose
+   tab row is always showing. Tap a tab to open it halfway (the canvas shrinks
+   to the part above), the arrow for full screen, ✕ or the open tab to close. */
 @media (max-width: 860px) {
   :root {
-    --topbar-h: 50px;
+    --topbar-h: 52px;
+    --statusbar-h: 0px;
   }
-  .brand-text span {
+  .statusbar,
+  .brand-text,
+  .modules,
+  .divider {
     display: none;
   }
+  .topbar {
+    gap: 8px;
+    padding: 0 6px 0 10px;
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+  }
+  button,
+  select,
+  a {
+    touch-action: manipulation;
+  }
+  /* inputs under 16px make iPhones zoom the whole page on focus */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* page switcher */
+  .module-pick {
+    display: inline-flex;
+    position: relative;
+    align-items: center;
+    min-width: 0;
+  }
+  .module-pick select {
+    appearance: none;
+    -webkit-appearance: none;
+    max-width: 100%;
+    height: 36px;
+    padding: 0 30px 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    text-overflow: ellipsis;
+  }
+  .module-pick .icon {
+    position: absolute;
+    right: 9px;
+    width: 16px;
+    height: 16px;
+    color: var(--text-2);
+    pointer-events: none;
+  }
+
+  /* top-bar actions: Examples, undo, redo, ⋯ */
+  .top-actions {
+    gap: 0;
+  }
+  .top-actions .icon-btn,
+  .top-actions > .btn,
+  .top-actions .menu-wrap > .btn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+  }
+  .top-actions [data-action="examples"] .icon:last-child {
+    display: none;
+  }
+  .more-btn {
+    display: grid;
+  }
+  .more-wrap {
+    display: block;
+    position: relative;
+  }
+  .more-menu {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+    min-width: 210px;
+    padding: 6px;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+  }
+  .more-wrap.is-open .more-menu {
+    display: flex;
+  }
+  .more-menu .btn,
+  .more-menu .icon-btn {
+    width: 100%;
+    height: 42px;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius);
+    font-size: 15px;
+    color: var(--text);
+    box-shadow: none;
+  }
+  .more-menu .icon-btn {
+    display: flex;
+    align-items: center;
+  }
+  .more-menu .btn .btn-label {
+    display: inline;
+  }
+  .more-menu [data-action="theme"]::after {
+    content: "Light / dark mode";
+  }
+  .more-menu .icon {
+    width: 18px;
+    height: 18px;
+    color: var(--text-2);
+  }
+  .menu {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 80px);
+    overflow-y: auto;
+  }
+
+  /* tools: one row that scrolls sideways */
   .workspace {
+    position: relative;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) minmax(0, 38%);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    transition: none;
+  }
+  .app[data-sheet="half"] .workspace {
+    grid-template-rows: auto minmax(0, 1fr) 52%;
   }
   .toolbar {
     flex-direction: row;
-    justify-content: center;
-    flex-wrap: wrap;
-    padding: 6px;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: 2px;
+    padding: 4px 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
+  .toolbar::-webkit-scrollbar {
+    display: none;
+  }
+  .tool {
+    flex: none;
+    width: 44px;
+    height: 40px;
+  }
+  .tool-key,
   .tool::after {
     display: none;
   }
   .toolbar-sep {
+    flex: none;
     width: 1px;
-    height: 26px;
+    height: 24px;
     margin: 0 4px;
   }
-  .panel {
-    border-left: 0;
-    border-top: 1px solid var(--border);
+
+  /* canvas overlays */
+  .tool-options {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    min-height: 40px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 4px 8px 4px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
   }
-  .status-hint,
-  .status-save {
+  .tool-options::-webkit-scrollbar {
     display: none;
   }
+  .tool-options > * {
+    flex: none;
+  }
+  /* the Select tool needs no options: give its strip back to the drawing */
+  .canvas-wrap:has(#canvas.tool-select) .tool-options {
+    display: none;
+  }
+  /* with the sheet open, pinch zooms; the buttons would cover the drawing */
+  .app[data-sheet="half"] .zoom-controls {
+    display: none;
+  }
+  .zoom-controls {
+    right: 8px;
+    bottom: 8px;
+  }
+  .toasts {
+    top: 56px;
+    bottom: auto;
+  }
   .legend {
+    left: 8px;
+    bottom: 8px;
     max-width: calc(100% - 200px);
     gap: 4px 10px;
     font-size: 11px;
@@ -2196,31 +2392,102 @@ button.w-card-head:hover {
     top: auto;
     bottom: 60px;
   }
+
+  /* the panel as a bottom sheet */
+  .panel {
+    z-index: 20;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -6px 24px rgb(0 0 0 / 0.14);
+  }
+  .app[data-sheet="closed"] .panel {
+    overflow: hidden;
+  }
+  .app[data-sheet="closed"] .panel-body {
+    display: none;
+  }
+  .app[data-sheet="full"] .panel {
+    position: absolute;
+    inset: 0;
+    border-radius: 0;
+    border-top: 0;
+  }
+  .panel-tabs {
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 0 4px 0 8px;
+    touch-action: none;
+  }
+  .sheet-grip {
+    display: block;
+    position: relative;
+    flex: 0 0 100%;
+    height: 14px;
+  }
+  .sheet-grip::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 6px;
+    width: 38px;
+    height: 4px;
+    margin-left: -19px;
+    border-radius: 2px;
+    background: var(--border-strong);
+  }
+  .app[data-sheet="full"] .sheet-grip {
+    height: 6px;
+  }
+  .app[data-sheet="full"] .sheet-grip::before {
+    display: none;
+  }
+  .panel-tab {
+    height: 42px;
+    font-size: 14px;
+  }
+  .sheet-btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    margin-bottom: 3px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+  }
+  .sheet-btn .icon {
+    width: 20px;
+    height: 20px;
+  }
+  .app[data-sheet="closed"] .sheet-close {
+    display: none;
+  }
+  .panel-body .panel-head {
+    top: 56px;
+  }
+  .app[data-sheet="full"] .panel-body .panel-head {
+    top: 48px;
+  }
 }
 
 @media (max-width: 560px) {
-  .modules,
-  .brand-text,
-  .divider {
+  .legend,
+  .toolbar-sep,
+  .toolbar [data-action="fit"],
+  .zoom-level {
+    display: none !important;
+  }
+}
+
+@media (max-width: 400px) {
+  .brand {
     display: none;
   }
   .topbar {
-    gap: 8px;
-    padding: 0 8px;
-  }
-  .top-actions {
-    gap: 0;
-  }
-  .tool-options {
-    font-size: 12px;
-  }
-  .status-grid {
-    display: none;
-  }
-  .legend,
-  .toolbar-sep,
-  .toolbar [data-action="fit"] {
-    display: none !important;
+    padding-left: 8px;
   }
 }
 

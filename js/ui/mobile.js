@@ -1,0 +1,193 @@
+// Phone and small-tablet layout, shared by the three pages:
+//   • a page switcher (Truss / Beams / Slope-deflection) in the top bar;
+//   • a "more" menu holding New, Open, Save and the light/dark switch;
+//   • the panel as a bottom sheet: closed (just the tabs), half or full screen;
+//   • two-finger pinch to zoom and pan the canvas (any touch screen).
+// The desktop layout is unchanged: the CSS only uses these on narrow screens.
+
+import { icons } from './icons.js';
+import { zoomAt } from '../render/viewport.js';
+
+export const PHONE = window.matchMedia('(max-width: 860px)');
+
+export function initMobile({ store }) {
+  const app = document.querySelector('.app');
+  app.dataset.sheet = 'closed';
+  pageSwitcher();
+  moreMenu();
+  bottomSheet(app);
+  pinchZoom(store);
+}
+
+/** A native select (the phone's own picker) listing the pages in the top-bar nav. */
+function pageSwitcher() {
+  const nav = document.querySelector('.modules');
+  if (!nav) return;
+  const wrap = document.createElement('label');
+  wrap.className = 'module-pick';
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', 'Switch page');
+  for (const el of nav.children) {
+    const opt = document.createElement('option');
+    const soon = el.querySelector('.soon');
+    opt.textContent = el.firstChild.textContent.trim() + (soon ? ' (soon)' : '');
+    opt.value = el.getAttribute('href') ?? '';
+    opt.disabled = Boolean(soon);
+    opt.selected = el.getAttribute('aria-current') === 'page';
+    select.append(opt);
+  }
+  select.addEventListener('change', () => {
+    if (select.value) location.href = select.value;
+  });
+  wrap.append(select);
+  wrap.insertAdjacentHTML('beforeend', icons.chevronDown);
+  nav.after(wrap);
+}
+
+/** New, Open, Save and the theme button go into a "⋯" menu on narrow screens. */
+function moreMenu() {
+  const bar = document.querySelector('.top-actions');
+  const items = ['new', 'open', 'save', 'theme'].map((a) => bar.querySelector(`[data-action="${a}"]`)).filter(Boolean);
+  if (!items.length) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'more-wrap';
+  wrap.innerHTML = `<button class="icon-btn more-btn" type="button" aria-label="More: new, open, save, theme" aria-haspopup="menu" aria-expanded="false">${icons.more}</button><div class="more-menu" role="menu"></div>`;
+  const btn = wrap.querySelector('.more-btn');
+  const menu = wrap.querySelector('.more-menu');
+  items[0].before(wrap);
+  menu.append(...items);
+  const setOpen = (open) => {
+    wrap.classList.toggle('is-open', open);
+    btn.setAttribute('aria-expanded', String(open));
+  };
+  btn.addEventListener('click', () => setOpen(!wrap.classList.contains('is-open')));
+  document.addEventListener('click', (e) => {
+    if (!wrap.classList.contains('is-open')) return;
+    if (e.target.closest('.more-btn')) return;
+    // any choice in the menu, or a tap elsewhere, closes it
+    setTimeout(() => setOpen(false));
+  });
+}
+
+/**
+ * On narrow screens the panel is a bottom sheet. Its tab row is always
+ * showing; tapping a tab opens the sheet halfway (the canvas shrinks to the
+ * part above it), the arrow makes it full screen, and tapping the open tab
+ * again, the ✕, or swiping the grip down closes it.
+ */
+function bottomSheet(app) {
+  const panel = document.querySelector('#panel');
+  const tabs = panel?.querySelector('.panel-tabs');
+  if (!tabs) return;
+  const ORDER = ['closed', 'half', 'full'];
+  const set = (state) => {
+    app.dataset.sheet = state;
+    size.innerHTML = state === 'full' ? icons.chevronDown : icons.chevronUp;
+    size.setAttribute('aria-label', state === 'full' ? 'Make the panel smaller' : 'Make the panel full screen');
+    if (state === 'closed') panel.scrollTop = 0;
+  };
+  const step = (dir) => set(ORDER[Math.max(0, Math.min(2, ORDER.indexOf(app.dataset.sheet) + dir))]);
+
+  const grip = document.createElement('div');
+  grip.className = 'sheet-grip';
+  grip.setAttribute('aria-hidden', 'true');
+  tabs.prepend(grip);
+  const size = document.createElement('button');
+  size.type = 'button';
+  size.className = 'sheet-btn';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'sheet-btn sheet-close';
+  close.setAttribute('aria-label', 'Close the panel');
+  close.innerHTML = icons.x;
+  tabs.append(size, close);
+  set('closed');
+
+  size.addEventListener('click', () => set(app.dataset.sheet === 'full' ? 'half' : 'full'));
+  close.addEventListener('click', () => set('closed'));
+  // swipe the grip (or the tab row) up or down
+  let drag = null;
+  let swipedAt = -1e9;
+  tabs.addEventListener('pointerdown', (e) => {
+    if (!PHONE.matches || e.target.closest('.sheet-btn')) return;
+    drag = { y: e.clientY, id: e.pointerId };
+  });
+  tabs.addEventListener('pointerup', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const dy = e.clientY - drag.y;
+    drag = null;
+    if (Math.abs(dy) < 28) return;
+    swipedAt = performance.now();
+    step(dy < 0 ? 1 : -1);
+  });
+  // runs before the panel's own tab handler, so we still see which tab was open
+  tabs.addEventListener(
+    'click',
+    (e) => {
+      if (!PHONE.matches) return;
+      // a swipe that ends on a tab is not also a tap on it
+      if (performance.now() - swipedAt < 400) return e.stopPropagation();
+      const tab = e.target.closest('[data-tab]');
+      if (!tab) return;
+      if (app.dataset.sheet === 'closed') set('half');
+      else if (tab.getAttribute('aria-selected') === 'true') set('closed');
+    },
+    true,
+  );
+  tabs.addEventListener('pointercancel', () => (drag = null));
+  PHONE.addEventListener('change', () => set('closed'));
+}
+
+/** Two fingers on the canvas: pinch to zoom, move to pan. */
+function pinchZoom(store) {
+  const wrap = document.querySelector('#canvas-wrap');
+  const svg = document.querySelector('#canvas');
+  if (!wrap || !svg) return;
+  const fingers = new Map();
+  let start = null;
+  const local = (e) => {
+    const r = svg.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+  const shape = () => {
+    const [a, b] = [...fingers.values()];
+    return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 };
+  };
+  // capture on the wrapper runs before the editor's own listeners on the svg
+  wrap.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType !== 'touch' || !e.isTrusted) return;
+      fingers.set(e.pointerId, local(e));
+      if (fingers.size === 2) {
+        // take the first finger back from the editor (ends its pan or drag)
+        const [first] = fingers.keys();
+        svg.dispatchEvent(new PointerEvent('pointercancel', { pointerId: first, pointerType: 'touch', bubbles: true }));
+        start = { view: store.state.view, ...shape() };
+      }
+      if (fingers.size >= 2) e.stopPropagation();
+    },
+    true,
+  );
+  wrap.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!fingers.has(e.pointerId) || !e.isTrusted) return;
+      fingers.set(e.pointerId, local(e));
+      if (!start || fingers.size < 2) return;
+      e.stopPropagation();
+      const now = shape();
+      const v = zoomAt(start.view, now.d / start.d, start.mx, start.my);
+      store.set({ view: { ...v, ox: v.ox + now.mx - start.mx, oy: v.oy + now.my - start.my } });
+    },
+    true,
+  );
+  const lift = (e) => {
+    if (!fingers.has(e.pointerId) || !e.isTrusted) return;
+    fingers.delete(e.pointerId);
+    if (start) e.stopPropagation();
+    if (!fingers.size) start = null;
+  };
+  wrap.addEventListener('pointerup', lift, true);
+  wrap.addEventListener('pointercancel', lift, true);
+}

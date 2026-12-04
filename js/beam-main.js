@@ -9,6 +9,7 @@ import { gridMarkup } from './render/canvas.js';
 import { beamSceneMarkup, beamOverlayMarkup, beamLayout } from './render/beam-canvas.js';
 import { createBeamEditor } from './ui/beam-editor.js';
 import { createBeamPanel } from './ui/beam-panel.js';
+import { initMobile } from './ui/mobile.js';
 import { createBeamToolbar, beamHint } from './ui/beam-toolbar.js';
 import { createToaster } from './ui/toast.js';
 import { icons } from './ui/icons.js';
@@ -60,6 +61,7 @@ const store = createStore({
 });
 const ui = { cursor: null, world: null, beamX: null, drag: null, spaceDown: false };
 const size = { w: 0, h: 0 };
+let autoView = null; // the last fitted view: kept fitted on resize until the user pans or zooms
 
 let cache = { rev: -1, value: null };
 function getAnalysis() {
@@ -172,7 +174,8 @@ store.subscribe((type) => {
 /** Scale that fits the span across the canvas. */
 function fitScale() {
   const L = store.state.model.L || 8;
-  return Math.max(MIN_SCALE, Math.min(160, (size.w - 2 * 90) / L || DEFAULT_SCALE));
+  const side = Math.min(90, Math.max(36, size.w * 0.12));
+  return Math.max(MIN_SCALE, Math.min(160, (size.w - 2 * side) / L || DEFAULT_SCALE));
 }
 const ABOVE = 128; // room above the beam line for loads, clear of the options bar
 /** Space under the beam line for the diagrams, clear of the legend and zoom buttons. */
@@ -218,7 +221,9 @@ const actions = {
     if (sel) store.commit(sel.kind === 'support' ? 'Delete support' : 'Delete load', (b) => B.removeItem(b, sel.id));
   },
   fit() {
-    if (size.w && size.h) store.set({ view: fittedView() });
+    if (!size.w || !size.h) return;
+    autoView = fittedView();
+    store.set({ view: autoView });
   },
   zoomBy(factor) {
     store.set({ view: zoomAt(store.state.view, factor, size.w / 2, store.state.view.oy) });
@@ -278,6 +283,7 @@ const actions = {
 // ───────── components ─────────
 
 const panel = createBeamPanel({ root: $('#panel'), store, toast, actions, analysis: getAnalysis });
+initMobile({ store });
 const toolbar = createBeamToolbar({ railEl: $('#toolbar'), optionsEl: $('#tool-options'), store, actions, toast });
 createBeamEditor({ svg, store, ui, toast, requestRender, actions });
 
@@ -390,6 +396,7 @@ new ResizeObserver(() => {
     return;
   }
   const { view } = store.state;
+  if (view === autoView) return actions.fit();
   store.set({ view: { ...view, ox: view.ox + (size.w - prev.w) / 2 } });
 }).observe(canvasWrap);
 
