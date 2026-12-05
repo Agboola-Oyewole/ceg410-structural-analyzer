@@ -2035,8 +2035,16 @@ g.is-faded,
   box-shadow: inset 3px 0 0 var(--success);
 }
 
+.w-fail {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
 .w-result + .w-result,
-.w-check + .w-check {
+.w-check + .w-check,
+.w-fail + .w-fail {
   margin-top: 6px;
 }
 
@@ -3182,4 +3190,203 @@ button.w-card-head:hover {
 }
 .tool-delete .load:hover .load-head {
   fill: var(--danger);
+}
+
+/* ───────────── Design page (RC beam to BS 8110) ───────────── */
+
+.app--design .workspace {
+  grid-template-columns: minmax(0, 1fr) var(--panel-w);
+}
+.app--design #canvas {
+  touch-action: auto;
+  cursor: default;
+}
+.app--design .legend {
+  left: 16px;
+  bottom: 16px;
+}
+
+/* the cross-section drawing (canvas and working-sheet figures) */
+.rc-concrete {
+  fill: color-mix(in srgb, var(--text-3) 13%, var(--canvas-bg));
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+}
+.rc-link {
+  fill: none;
+  stroke: var(--text-2);
+}
+.rc-bar {
+  fill: var(--text);
+}
+.rc-bar.is-tension {
+  fill: var(--tension);
+}
+.rc-bar.is-nominal {
+  fill: var(--text-3);
+}
+.rc-dim,
+.rc-axis {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1;
+}
+.rc-leader {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.rc-na {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 4;
+}
+.rc-strain {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.2;
+}
+.rc-block {
+  fill: var(--compression-soft);
+  stroke: var(--compression);
+  stroke-width: 1.2;
+}
+.rc-force line {
+  stroke: var(--compression);
+  stroke-width: 2;
+}
+.rc-force path {
+  fill: var(--compression);
+}
+.rc-force.is-tension line {
+  stroke: var(--tension);
+}
+.rc-force.is-tension path {
+  fill: var(--tension);
+}
+.rc-canvas text,
+.rc-svg text {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  fill: var(--text-2);
+  paint-order: stroke;
+  stroke: var(--canvas-bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.rc-canvas .rc-title,
+.rc-svg .rc-title {
+  font-size: 13px;
+  font-weight: 650;
+  fill: var(--text);
+}
+.rc-canvas .rc-mark,
+.rc-svg .rc-mark {
+  font-size: 12.5px;
+  font-weight: 650;
+  fill: var(--text);
+}
+.rc-canvas .rc-mark.is-tension,
+.rc-svg .rc-mark.is-tension,
+.rc-svg .rc-force-text {
+  fill: var(--tension);
+}
+.rc-canvas .rc-mark.is-link,
+.rc-svg .rc-mark.is-link {
+  font-weight: 600;
+  fill: var(--text-2);
+}
+.rc-canvas .rc-dim-text,
+.rc-svg .rc-dim-text {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  fill: var(--text-2);
+}
+.rc-svg .rc-force-text {
+  font-weight: 650;
+}
+.rc-canvas .rc-title {
+  font-size: 14px;
+}
+.lg-bar {
+  width: 10px !important;
+  height: 10px;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: var(--text);
+}
+.lg-bar.is-tension {
+  background: var(--tension);
+}
+.lg-link {
+  width: 14px !important;
+  height: 10px;
+  border: 2px solid var(--text-2) !important;
+  border-radius: 3px !important;
+}
+
+/* results */
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.app--design .field-input select {
+  width: 100%;
+}
+.btn-row .btn {
+  flex: 1 1 auto;
+}
+.btn-row .icon {
+  width: 15px;
+  height: 15px;
+}
+.rtable td.is-tension b {
+  color: var(--tension);
+}
+.rtable.checks td {
+  vertical-align: top;
+}
+.rtable.checks td.muted {
+  font-size: 11.5px;
+}
+.ok-mark,
+.bad-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+.ok-mark {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.bad-mark {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.ok-mark .icon,
+.bad-mark .icon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.5;
+}
+
+@media (max-width: 860px) {
+  .app--design .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .app--design[data-sheet="half"] .workspace {
+    grid-template-rows: minmax(0, 1fr) 52%;
+  }
+  .app--design .legend {
+    left: 8px;
+    bottom: 8px;
+    max-width: none;
+  }
 }

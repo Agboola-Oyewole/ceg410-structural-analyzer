@@ -93,6 +93,8 @@ export function blocksHtml(blocks) {
           return `<div class="w-eq w-result">${equation(b.tex)}</div>`;
         case 'check':
           return `<div class="w-eq w-check">${equation(b.tex)}</div>`;
+        case 'fail':
+          return `<div class="w-eq w-fail">${equation(b.tex)}</div>`;
         case 'table':
           return tableHtml(b);
         case 'matrix':

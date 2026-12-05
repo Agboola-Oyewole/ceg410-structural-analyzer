@@ -1,0 +1,25 @@
+{
+  "kind": "rc-beam",
+  "version": 1,
+  "meta": {
+    "title": "Doubly reinforced beam"
+  },
+  "b": 230,
+  "h": 450,
+  "cover": 25,
+  "fcu": 30,
+  "fy": 460,
+  "fyv": 250,
+  "agg": 20,
+  "edition": "1997",
+  "L": 6,
+  "support": "simple",
+  "Msag": 260,
+  "Mhog": 0,
+  "V": 180,
+  "bar": "auto",
+  "topBar": "auto",
+  "link": 8,
+  "legs": 2,
+  "source": null
+}

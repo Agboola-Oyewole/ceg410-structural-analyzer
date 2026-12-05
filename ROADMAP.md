@@ -1,6 +1,6 @@
 # CEG 410 Structural Analyzer — Build Roadmap
 
-**Course:** CEG 410 – Structural Analysis II · **Group:** 5 · **Drafted:** 2 Dec 2026 · **Status:** Phases 1–4 complete (beam module and slope-deflection added 4 Dec 2026). Next up is Phase 5, design.
+**Course:** CEG 410 – Structural Analysis II · **Group:** 5 · **Drafted:** 2 Dec 2026 · **Status:** Phases 1–5 complete (RC beam design to BS 8110 added 5 Dec 2026). Next up is Phase 6, polish.
 
 ---
 
@@ -207,7 +207,7 @@ ceg410-structural-analyzer/
 | **2. Truss module** ✅ | Determinacy, reactions, method of joints, sections tool, stiffness cross-check, force map, FBD popups | All truss examples match the textbook | Done |
 | **3. Beam module** ✅ | Reactions, SFD, BMD, max M, contraflexure, deflection (moving load not yet) | All beam examples match | Done |
 | **4. Slope-deflection** ✅ | Continuous beams → frames (no sway) → sway → settlement, with the full working | All SDM examples balance and match hand checks | Done |
-| **5. Design** | Code-based member design from the analysis results, with a cross-section drawing | Examples match the hand designs | 2–3 days |
+| **5. Design** ✅ | RC beam design to BS 8110 (bending, shear links, deflection, bar spacing), forces taken from the Beams or Slope-deflection page, with cross-section drawings | Examples match the hand designs | Done |
 | **6. Polish** | Report export, examples library, theory pages, dark mode, mobile, performance | Looks and feels like real software | 2–3 days |
 | **7. Verify and defend** | Full test pass, `defence-notes.md`, dry-run presentation, likely-questions list | Every member can explain their module unaided | 2–3 days |
 
@@ -245,7 +245,7 @@ Everyone gets the same score, so everyone needs to own a part. Suggested split (
 
 1. **Deadline / defence date?** This sets how much of Phases 5–6 we do.
 2. **Course material:** put the lecture notes or PDFs in `docs/course-material/` so formulas, notation and **sign conventions** match exactly (needed before Phase 4).
-3. **"Structural design requirements":** RC design to BS 8110 or EC2? Steel members? Or serviceability limits? (needed before Phase 5)
+3. **"Structural design requirements":** RC design to BS 8110 (decided 5 Dec 2026).
 4. ~~**Truss scope:** determinate only, or indeterminate trusses too?~~ Both are handled: determinate trusses by statics with full working; indeterminate ones by the direct stiffness method.
 6. **Notation:** the working uses $H_A$/$V_A$ for reactions, $F_{AB}$ for member forces, tension positive, clockwise moments positive. Change it in `js/engine/tex.js` if the lecturer writes it differently.
 5. **Hosting:** should there be a public link for the lecturer, or a local demo only?

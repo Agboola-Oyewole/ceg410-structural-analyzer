@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Design · Structural Analyzer · CEG 410</title>
+    <meta name="description" content="Reinforced concrete beam design to BS 8110: bending, shear links and deflection, with full working. CEG 410 Group 5." />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232456d3'/%3E%3Cpath d='M5 22h22M5 22l5-9h12l5 9M10 13l6 9 6-9M16 22v-9' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="vendor/katex/katex.min.css" />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <script>
+      try {
+        const theme = localStorage.getItem('ceg410:theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div class="app app--design">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" id="brand-mark"></span>
+          <div class="brand-text">
+            <strong>Structural Analyzer</strong>
+            <span>CEG 410 · Group 5</span>
+          </div>
+        </div>
+
+        <nav class="modules" aria-label="Analysis modules">
+          <a class="module" href="index.html">Truss</a>
+          <a class="module" href="beam.html">Beams</a>
+          <a class="module" href="frame.html">Slope-deflection</a>
+          <button class="module is-active" type="button" aria-current="page">Design</button>
+        </nav>
+
+        <div class="top-actions">
+          <button class="btn" type="button" data-action="new" title="New design"><span data-icon="filePlus"></span><span class="btn-label">New</span></button>
+          <button class="btn" type="button" data-action="open" title="Open a .json file you saved with Save (⌘O)"><span data-icon="folder"></span><span class="btn-label">Open</span></button>
+          <button class="btn" type="button" data-action="save" title="Save to a file (⌘S)"><span data-icon="download"></span><span class="btn-label">Save</span></button>
+          <div class="menu-wrap">
+            <button class="btn" type="button" data-action="examples" aria-haspopup="menu" aria-expanded="false" title="Load an example">
+              <span data-icon="book"></span><span class="btn-label">Examples</span><span data-icon="chevronDown"></span>
+            </button>
+            <div class="menu" id="examples-menu" role="menu" hidden></div>
+          </div>
+          <span class="divider"></span>
+          <button class="icon-btn" type="button" data-action="undo" aria-label="Undo" title="Undo (⌘Z)"><span data-icon="undo"></span></button>
+          <button class="icon-btn" type="button" data-action="redo" aria-label="Redo" title="Redo (⇧⌘Z)"><span data-icon="redo"></span></button>
+          <button class="icon-btn" type="button" data-action="theme" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <main class="canvas-wrap" id="canvas-wrap">
+          <svg id="canvas" class="design-canvas" role="img" aria-label="Beam cross-sections">
+            <g id="layer-scene"></g>
+          </svg>
+
+          <div class="canvas-banner" id="canvas-banner" role="status" hidden></div>
+          <div class="legend" id="legend" aria-label="Legend"></div>
+
+          <div class="toasts" id="toasts" aria-live="polite"></div>
+        </main>
+
+        <aside class="panel" id="panel" aria-label="Properties"></aside>
+      </div>
+
+      <footer class="statusbar">
+        <span class="status-hint" id="status-hint"></span>
+        <span class="status-item status-scale">mm · N/mm² · kN</span>
+        <span class="status-item status-save" id="save-status"><span class="save-dot"></span><span>Saved locally</span></span>
+      </footer>
+    </div>
+
+    <input type="file" id="file-input" accept=".json,application/json" hidden />
+    <script type="module" src="js/design-main.js"></script>
+  </body>
+</html>

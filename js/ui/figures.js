@@ -5,6 +5,12 @@
 import { esc, fmt } from '../core/format.js';
 import { beamFigures } from './beam-figures.js';
 import { frameFigures } from './frame-figures.js';
+import { sectionsSvg, blockSvg } from '../render/rc-section.js';
+
+const rcFigures = {
+  'rc-sections': (f) => ({ svg: sectionsSvg(f.sections), caption: f.caption }),
+  'rc-block': (f) => ({ svg: blockSvg(f), caption: f.caption }),
+};
 
 const px = (n) => Math.round(n * 10) / 10;
 const W = 520;
@@ -517,7 +523,7 @@ function barSvg(f) {
 
 /** A diagram block → HTML. */
 export function figureHtml(f) {
-  const draw = { structure: structureSvg, joint: jointSvg, bar: barSvg, ...beamFigures, ...frameFigures }[f.kind];
+  const draw = { structure: structureSvg, joint: jointSvg, bar: barSvg, ...beamFigures, ...frameFigures, ...rcFigures }[f.kind];
   if (!draw) return '';
   const { svg, caption } = draw(f);
   return `<figure class="w-fig">${svg}${caption ? `<figcaption>${htmlLabel(caption)}</figcaption>` : ''}</figure>`;

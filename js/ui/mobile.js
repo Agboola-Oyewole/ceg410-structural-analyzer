@@ -10,13 +10,13 @@ import { zoomAt } from '../render/viewport.js';
 
 export const PHONE = window.matchMedia('(max-width: 860px)');
 
-export function initMobile({ store }) {
+export function initMobile({ store, pinch = true }) {
   const app = document.querySelector('.app');
   app.dataset.sheet = 'closed';
   pageSwitcher();
   moreMenu();
   bottomSheet(app);
-  pinchZoom(store);
+  if (pinch) pinchZoom(store);
 }
 
 /** A native select (the phone's own picker) listing the pages in the top-bar nav. */

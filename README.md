@@ -17,7 +17,7 @@ Requires Node.js 20+. There are no dependencies to install.
 npm start
 ```
 
-Then open http://localhost:4173 for trusses, http://localhost:4173/beam.html for beams, or http://localhost:4173/frame.html for slope-deflection (or use the tabs in the top bar). It works fully offline.
+Then open http://localhost:4173 for trusses, http://localhost:4173/beam.html for beams, http://localhost:4173/frame.html for slope-deflection, or http://localhost:4173/design.html for RC beam design (or use the tabs in the top bar). It works fully offline.
 
 ## Test it
 
@@ -98,14 +98,25 @@ Signs: end moments, θ and ψ are clockwise +. Beams are read left to right, col
 
 Examples: continuous beam (three spans), settlement (middle support sinks 10 mm), portal frame without sway, portal frame with sway, two-storey frame. Frames autosave separately.
 
+## Design (RC beams to BS 8110)
+
+Open http://localhost:4173/design.html (or the Design tab). Enter the section (b, h, cover), materials (fcu, fy, fyv, aggregate), the span and how it is supported, and the ultimate design forces: M at midspan (sagging), M over the support (hogging) and V at the support. **From Beams** or **From Slope-deflection** takes the largest M and V, the span and the support type from the structure on that page (its loads should be factored, e.g. 1.4Gk + 1.6Qk).
+
+- **Results:** the bars at midspan and over the support, the links, and every check (pass or fail). The canvas draws each cross-section with its bars, links and dimensions.
+- **Working:** design data → bending (K, z, As; compression steel when K > K′ = 0.156) → bar spacing (min hagg + 5, max 47 000/fs) → shear (v, vc from Table 3.8, links from Table 3.7, sv ≤ 0.75d) → deflection (basic span/d from Table 3.9 with the Table 3.10 and 3.11 factors) → summary.
+- **Bars on auto** tries T16 to T40 and keeps the lightest bars that fit in one layer and pass spacing and deflection; you can also fix the bar size.
+- BS 8110-1:1997 uses 0.95fy; the 1985 edition (0.87fy) can be picked under Materials.
+
+Examples: simply supported, doubly reinforced, continuous (midspan and support) and cantilever. Designs autosave separately.
+
 ## Project layout
 
 ```
-js/engine/   pure maths: truss model and solver, beam solver (beam.js), slope-deflection solver (frame.js) and their working sheets, method of sections, diagram data
+js/engine/   pure maths: truss model and solver, beam solver (beam.js), slope-deflection solver (frame.js), RC beam design (rc-beam.js) and their working sheets, method of sections, diagram data
 js/render/   SVG drawing: viewport, grid, structure, symbols
 js/ui/       editor tools, panel (properties / results / working), toolbar, file handling, KaTeX rendering, SVG diagrams
 js/core/     state store with undo/redo, formatting helpers
-examples/    worked examples as JSON (beams in examples/beams/, frames in examples/frames/)
+examples/    worked examples as JSON (beams in examples/beams/, frames in examples/frames/, designs in examples/design/)
 tests/       node --test suites (truss, beam and frame answers checked against hand-worked and closed-form results)
 vendor/      KaTeX, stored locally so the app works offline
 docs/        roadmap, course material, defence notes
