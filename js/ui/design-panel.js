@@ -111,7 +111,7 @@ export function createDesignPanel({ root, store, toast, actions, result }) {
       <section class="section">
         <h3 class="section-title">Design forces (ultimate)</h3>
         <div class="field-grid">
-          ${numberField('Msag', 'M at midspan', 'kN·m', { min: 0, max: 1e5, hint: () => 'sagging' })}
+          ${numberField('Msag', 'M at midspan', 'kN·m', { min: 0, max: 1e5, hint: () => (model().support === 'cantilever' ? 'not used (cantilever)' : 'sagging') })}
           ${numberField('Mhog', 'M over support', 'kN·m', { min: 0, max: 1e5, hint: () => 'hogging' })}
           ${numberField('V', 'V at support', 'kN', { min: 0, max: 1e5 })}
         </div>

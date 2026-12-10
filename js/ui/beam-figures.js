@@ -197,13 +197,15 @@ function diagramSvg(f) {
   const sx = (x) => ml + x * k;
   const scale = f.what === 'v' ? 1000 : 1; // deflection shown in mm
   const samples = f.segs.flatMap((s) => Array.from({ length: 41 }, (_, i) => s.x0 + ((s.x1 - s.x0) * i) / 40).map((x) => [x, polyAt(s.p, x) * scale]));
-  const ys = samples.map((p) => p[1]);
+  const dir = f.what === 'M' ? -1 : 1; // M on the tension side: sagging (+) below the line
+  const ys = samples.map((p) => p[1] * dir); // as drawn, up +
   const [top, bot] = [Math.max(0, ...ys), Math.min(0, ...ys)];
   const span = Math.max(top - bot, 1e-9);
   const amp = 120;
   const kk = top - bot < 1e-9 ? 0 : amp / span;
   const y0 = 46 + (top > 1e-9 ? top * kk : 0) + 18; // zero line
-  const sy = (v) => y0 - v * kk;
+  const sy = (v) => y0 - dir * v * kk;
+  const yLow = y0 - bot * kk; // lowest point drawn
   const beamY = 24;
   let back = '';
   let mid = '';
@@ -215,7 +217,7 @@ function diagramSvg(f) {
     back += s.type === 'fixed' ? `<path class="f-support is-faint" d="M${px(sx(s.x))} ${beamY - 10}v20"/>` : `<path class="f-support is-faint" d="M${px(sx(s.x))} ${beamY + 3}l-6 9h12Z"/>`;
   }
   for (const p of f.points) {
-    back += `<line class="f-ext" x1="${px(sx(p.x))}" y1="${beamY + 6}" x2="${px(sx(p.x))}" y2="${px(Math.max(y0, sy(bot)) + 6)}"/>`;
+    back += `<line class="f-ext" x1="${px(sx(p.x))}" y1="${beamY + 6}" x2="${px(sx(p.x))}" y2="${px(yLow + 6)}"/>`;
     front += text(sx(p.x), beamY - 7, p.label, 'f-joint-label');
   }
   // the shape
@@ -225,13 +227,14 @@ function diagramSvg(f) {
   if (f.what !== 'v') {
     const id = `c${Math.random().toString(36).slice(2, 8)}`;
     mid += `<clipPath id="${id}p"><rect x="0" y="0" width="${W}" height="${px(y0)}"/></clipPath><clipPath id="${id}n"><rect x="0" y="${px(y0)}" width="${W}" height="600"/></clipPath>`;
-    mid += `<path class="f-diag-fill ${cls} is-pos" clip-path="url(#${id}p)" d="${posClip}"/><path class="f-diag-fill ${cls} is-neg" clip-path="url(#${id}n)" d="${posClip}"/>`;
+    const [up, down] = dir > 0 ? ['is-pos', 'is-neg'] : ['is-neg', 'is-pos'];
+    mid += `<path class="f-diag-fill ${cls} ${up}" clip-path="url(#${id}p)" d="${posClip}"/><path class="f-diag-fill ${cls} ${down}" clip-path="url(#${id}n)" d="${posClip}"/>`;
   }
   mid += `<line class="f-diag-axis" x1="${px(sx(0))}" y1="${px(y0)}" x2="${px(sx(L))}" y2="${px(y0)}"/>`;
   mid += `<path class="f-diag-line ${cls}" d="M${pts.join('L')}"/>`;
   if (f.what !== 'v') {
-    front += text(sx(0) - 8, y0 - 8, '+', 'f-diag-sign', 'end');
-    front += text(sx(0) - 8, y0 + 16, '−', 'f-diag-sign', 'end');
+    front += text(sx(0) - 8, y0 - 8, dir > 0 ? '+' : '−', 'f-diag-sign', 'end');
+    front += text(sx(0) - 8, y0 + 16, dir > 0 ? '−' : '+', 'f-diag-sign', 'end');
   }
 
   // values: greedy, skipping any that would sit on top of one already placed
@@ -241,19 +244,23 @@ function diagramSvg(f) {
     const v = m.y * scale;
     if (!m.zero && !m.peak && Math.abs(v) < 1e-9 && f.what !== 'v') continue;
     const x = sx(m.x) + (m.side ? m.side * 4 : 0);
-    const y = m.zero ? y0 + 14 : sy(v) + (v >= 0 ? -7 : 15);
+    const up = v * dir >= 0;
     const str = m.zero ? `${fmt(m.x, 2)} m` : m.peak ? `${fmt(v, 2)}${unit} (x = ${fmt(m.x, 2)} m)` : `${fmt(v, 2)}${unit}`;
     const w = str.length * 6.2;
     const anchor = m.side === 1 ? 'start' : m.side === -1 ? 'end' : 'middle';
     const left = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
-    const clash = placed.some((p) => left < p.r + 3 && left + w > p.l - 3 && Math.abs(p.y - y) < 12);
-    if (clash) continue;
+    const free = (yy) => !placed.some((p) => left < p.r + 3 && left + w > p.l - 3 && Math.abs(p.y - yy) < 12);
+    const yv = sy(v);
+    const outRow = (k) => yv + (up ? -7 - 13 * k : 15 + 13 * k);
+    const inside = Math.abs(yv - y0) >= 18 ? [up ? yv + 15 : yv - 7] : []; // between the curve and the axis
+    const y = m.zero ? (free(y0 + 14) ? y0 + 14 : undefined) : [outRow(0), ...inside, outRow(1), outRow(2)].find(free);
+    if (y === undefined) continue;
     placed.push({ l: left, r: left + w, y });
     if (m.zero) front += `<circle class="f-point" cx="${px(sx(m.x))}" cy="${px(y0)}" r="3.5"/>`;
     if (m.peak) front += `<circle class="f-diag-dot ${cls}" cx="${px(sx(m.x))}" cy="${px(sy(v))}" r="3"/>`;
     front += text(Math.min(Math.max(x, 8 + (anchor === 'end' ? w : anchor === 'middle' ? w / 2 : 0)), W - 8 - (anchor === 'start' ? w : anchor === 'middle' ? w / 2 : 0)), y, str, `f-diag-value ${cls}`, anchor);
   }
-  const H = Math.max(y0, sy(bot)) + 30;
+  const H = yLow + 56;
   return { svg: `<svg class="f-svg" viewBox="0 0 ${W} ${Math.ceil(H)}" role="img" aria-label="${esc(f.caption)}">${back}${mid}${front}</svg>`, caption: f.caption };
 }
 

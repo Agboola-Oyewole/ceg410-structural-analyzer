@@ -14,6 +14,8 @@
 // Units: mm, N/mm² (fcu, fy, stresses), kN·m (M), kN (V), m (span L).
 // Pure maths, no DOM.
 
+import { wrongPageMessage } from './file-kind.js';
+
 export const MAIN_BARS = [12, 16, 20, 25, 32, 40];
 /** Sizes tried on "auto": T16 and up, the usual main bars in a beam. */
 export const AUTO_BARS = [16, 20, 25, 32, 40];
@@ -88,6 +90,7 @@ export function checkInput(m) {
     if (v < lo || v > hi) return `${label} must be between ${lo} and ${hi}.`;
   }
   if (!(m.support in SUPPORT_TYPES)) return 'Pick how the beam is supported.';
+  if (m.support === 'cantilever' && !(m.Mhog > 0)) return 'A cantilever hogs: enter M over the support.';
   if (!(m.Msag > 0) && !(m.Mhog > 0)) return 'Enter a design moment: M at midspan (sagging) or over the support (hogging).';
   if (m.h - m.cover - m.link - 40 < 0.5 * m.h) return 'The cover and bars take up too much of the depth. Make h larger or the cover smaller.';
   if (m.b - 2 * (m.cover + m.link) < 2 * HANGER + m.agg + 5) return 'The beam is too narrow for two bars inside the links.';
@@ -105,7 +108,7 @@ export function deserializeDesign(text) {
   } catch {
     throw new DesignError("That file isn't valid JSON.");
   }
-  if (raw?.kind !== 'rc-beam') throw new DesignError("That file isn't a beam design. Open it on the page it was saved from.");
+  if (raw?.kind !== 'rc-beam') throw new DesignError(wrongPageMessage(raw, 'rc-beam'));
   const m = createDesign(String(raw.meta?.title ?? 'Untitled beam'));
   for (const key of Object.keys(NUMERIC)) if (raw[key] !== undefined) m[key] = Number(raw[key]);
   if (raw.support in SUPPORT_TYPES) m.support = raw.support;
@@ -281,7 +284,7 @@ export function designBeam(m) {
   if (bad) return { ok: false, status: 'invalid', message: bad, input: m };
   const f = codeFactors(m.edition);
   const cant = m.support === 'cantilever';
-  const sag = m.Msag > 0 ? designFace(m, m.Msag, m.bar, f, !cant) : null;
+  const sag = !cant && m.Msag > 0 ? designFace(m, m.Msag, m.bar, f, true) : null; // a cantilever has no midspan sag
   const hog = m.Mhog > 0 ? designFace(m, m.Mhog, m.topBar, f, cant) : null;
   const deflFace = cant ? hog : sag;
 
@@ -305,14 +308,17 @@ export function designBeam(m) {
   const checks = [];
   const faceChecks = (t, where) => {
     if (!t) return;
-    checks.push({ id: `bend-${where}`, label: `Bending ${where === 'sag' ? 'at midspan' : 'over the support'}`, ok: t.steelOk, text: t.comp ? `K = ${r3(t.K)} > K' = 0.156: compression steel needed` : `K = ${r3(t.K)} ≤ K' = 0.156` });
+    checks.push({ id: `bend-${where}`, label: `Bending ${where === 'sag' ? 'at midspan' : 'over the support'}`, ok: t.steelOk, text: !t.steelOk ? `K = ${r3(t.K)}: needs over 4 % steel, so make the beam bigger` : t.comp ? `K = ${r3(t.K)} > K' = 0.156: compression steel needed` : `K = ${r3(t.K)} ≤ K' = 0.156` });
     checks.push({ id: `steel-${where}`, label: 'Steel area', ok: t.area >= t.AsReq - 1e-6 && t.area <= t.AsMax, text: t.area <= t.AsMax ? `${Math.round(t.area)} mm² provided ≥ ${Math.round(t.AsReq)} needed` : `${Math.round(t.area)} mm² is over 4 % of bh (${Math.round(t.AsMax)})` });
     checks.push({ id: `spacing-${where}`, label: 'Bar spacing', ok: t.spacingOk, text: `clear gap ${Math.round(t.clear)} mm (${Math.round(t.min)} to ${Math.round(t.max)})` });
   };
   faceChecks(sag, 'sag');
   faceChecks(hog, 'hog');
   checks.push({ id: 'shear', label: 'Shear stress', ok: shear.vOk, text: `v = ${r2(v)} ${v <= vmax ? '≤' : '>'} ${r2(vmax)} N/mm²` });
-  checks.push({ id: 'links', label: 'Links', ok: shear.vOk && shear.svOk, text: `${barMark(m.fyv)}${m.link} at ${sv} mm (needs ≤ ${Math.round(Math.min(svReq, svMax))})` });
+  const linkText = !shear.vOk
+    ? 'v is over the limit, so make the beam wider or deeper'
+    : `${barMark(m.fyv)}${m.link} at ${sv} mm (needs ≤ ${Math.round(Math.min(svReq, svMax))})${shear.svOk ? '' : ': under 75 mm, so use bigger links or more legs'}`;
+  checks.push({ id: 'links', label: 'Links', ok: shear.vOk && shear.svOk, text: linkText });
   if (deflFace) checks.push({ id: 'deflection', label: 'Deflection', ok: deflFace.deflection.ok, text: `L/d = ${r2(deflFace.deflection.actual)} ${deflFace.deflection.ok ? '≤' : '>'} ${r2(deflFace.deflection.allowed)}` });
 
   // what goes where (for the schedule and the section drawings)

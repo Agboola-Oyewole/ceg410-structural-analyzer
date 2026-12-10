@@ -4,6 +4,8 @@
 // Units throughout: force kN, length m, E kN/m², A m², I m⁴.
 // Sign convention: x to the right, y upwards; Fx > 0 acts right, Fy > 0 acts up.
 
+import { fileKind, wrongPageMessage } from './file-kind.js';
+
 export const APP_ID = 'ceg410-structural-analyzer';
 export const SCHEMA_VERSION = 1;
 
@@ -431,6 +433,8 @@ export function deserialize(text) {
   } catch {
     throw new ModelError("This file isn't valid JSON.");
   }
+  const kind = fileKind(obj);
+  if (kind && kind !== 'truss') throw new ModelError(wrongPageMessage(obj, 'truss'));
   const errors = validateModel(obj);
   if (errors.length) throw new ModelError(`This isn't a valid structure file: ${errors[0]}`);
   return normalizeModel(obj);

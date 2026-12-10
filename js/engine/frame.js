@@ -24,6 +24,7 @@
 import * as M from './model.js';
 import { solve, SingularMatrixError } from './linalg.js';
 import { poly, rootsIn } from './beam.js';
+import { wrongPageMessage } from './file-kind.js';
 
 export const FRAME_SUPPORTS = Object.freeze({
   pin: { label: 'Pin', reactions: ['H', 'V'], description: 'Stops movement both ways; free to rotate' },
@@ -226,7 +227,7 @@ export function deserializeFrame(text) {
   } catch {
     throw new M.ModelError("That file isn't valid JSON.");
   }
-  if (raw?.kind !== 'frame') throw new M.ModelError("That file isn't a frame or continuous beam for this page.");
+  if (raw?.kind !== 'frame') throw new M.ModelError(wrongPageMessage(raw, 'frame'));
   const f = createFrame(String(raw.meta?.title ?? 'Untitled frame'));
   if (Number(raw.E) > 0) f.E = Number(raw.E);
   if (Number(raw.I) > 0) f.I = Number(raw.I);

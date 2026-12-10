@@ -438,7 +438,7 @@ test('files round-trip', () => {
   });
   const g = F.deserializeFrame(F.serializeFrame(f));
   assert.deepEqual(F.analyzeFrame(g).members.map((m) => m.M.map((v) => +v.toFixed(9))), F.analyzeFrame(f).members.map((m) => m.M.map((v) => +v.toFixed(9))));
-  assert.throws(() => F.deserializeFrame('{"kind":"beam"}'), /isn't a frame/);
+  assert.throws(() => F.deserializeFrame('{"kind":"beam"}'), /Beams page/);
   void poly;
 });
 

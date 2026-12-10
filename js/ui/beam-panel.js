@@ -305,6 +305,7 @@ export function createBeamPanel({ root, store, toast, actions, analysis }) {
         <label class="check"><input type="checkbox" data-setting="sfd"> Shear force (SFD)</label>
         <label class="check"><input type="checkbox" data-setting="bmd"> Bending moment (BMD)</label>
         <label class="check"><input type="checkbox" data-setting="deflected"> Deflection</label>
+        <p class="note">BMD drawn on the tension side: sagging below the line.</p>
         <button class="btn btn-primary btn-sm btn-block" data-action="open-working" style="margin-top:12px">${icons.sheet} Show the full working</button>
       </section>`;
   }

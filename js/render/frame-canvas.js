@@ -252,6 +252,9 @@ function jointLoadMarkup(model, pos, l, cls, placer) {
  * The frame. With `show` and a solved analysis, the diagram chosen in
  * settings (M on the tension side, or V), the deflected shape and the reactions.
  */
+/** On a canvas narrower or shorter than this (px), a reaction label may cross lines but not text, or is left off. */
+export const CRAMPED = 400;
+
 export function frameSceneMarkup(state, { analysis, show, size } = {}) {
   const { model, view, selection, settings } = state;
   const solved = Boolean(show && analysis?.ok);
@@ -377,9 +380,9 @@ export function frameSceneMarkup(state, { analysis, show, size } = {}) {
         if (wall) {
           const sx = side === 'right' ? -1 : 1;
           const anchor = sx > 0 ? 'start' : 'end';
-          at = [46, -34, 62, -50].map((d) => ({ x: x + sx * 30, y: y + d, anchor }));
+          at = [46, -34, 62, -50, 78, -66].map((d) => ({ x: x + sx * 30, y: y + d, anchor }));
         } else {
-          at = [-26, -42, 46, 62].flatMap((d) => [
+          at = [-26, -42, 46, 62, 78, 94].flatMap((d) => [
             { x: x + 30, y: y + d, anchor: 'start' },
             { x: x - 30, y: y + d, anchor: 'end' },
           ]);
@@ -402,9 +405,13 @@ export function frameSceneMarkup(state, { analysis, show, size } = {}) {
     for (const v of diag?.values ?? []) if (!v.c) v.c = placer.place(v.str, 10.5, pick(v.at), { force: false, w: v.str.length * 6.4 });
   };
   tryValues((at) => at.slice(0, 2));
+  // a small canvas (a phone) has no room for every label: one with no clear
+  // spot may cross a line, but is left off rather than printed over other
+  // text; its arrow stays, and the Results panel lists every value
+  const cramped = Math.min(size?.w ?? Infinity, size?.h ?? Infinity) < CRAMPED;
   for (const { html, at } of reactionLabels) {
-    const c = placer.place(html, 11.5, at);
-    reactions += `<text class="reaction-label" x="${px(c.x)}" y="${px(c.y)}"${c.anchor === 'start' ? '' : ` text-anchor="${c.anchor}"`}>${html}</text>`;
+    const c = placer.place(html, 11.5, at, { crossLines: cramped });
+    if (c) reactions += `<text class="reaction-label" x="${px(c.x)}" y="${px(c.y)}"${c.anchor === 'start' ? '' : ` text-anchor="${c.anchor}"`}>${html}</text>`;
   }
   tryValues((at) => at.slice(2));
 

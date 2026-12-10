@@ -178,3 +178,22 @@ test('forces come over from the Beams and Slope-deflection pages', async () => {
   const r = D.designBeam({ ...D.createDesign(), ...cont });
   assert.ok(r.ok);
 });
+
+test('a cantilever is designed for hogging only', () => {
+  const cant = { ...D.createDesign(), support: 'cantilever', L: 2.5, Msag: 100, Mhog: 90, V: 60 };
+  const r = D.designBeam(cant);
+  assert.equal(r.sag, null, 'no midspan sag on a cantilever');
+  assert.ok(r.hog && r.deflFace === r.hog);
+  assert.deepEqual(r.sections.map((s) => s.id), ['support']);
+  assert.match(D.designBeam({ ...cant, Mhog: 0 }).message, /cantilever hogs/);
+});
+
+test('failing checks say what to change', () => {
+  const small = D.designBeam({ ...D.createDesign(), Msag: 900 });
+  assert.match(small.checks.find((c) => c.id === 'bend-sag').text, /make the beam bigger/);
+  const close = D.designBeam({ ...D.createDesign(), V: 450 });
+  assert.equal(close.shear.svOk, false);
+  assert.match(close.checks.find((c) => c.id === 'links').text, /bigger links or more legs/);
+  const over = D.designBeam({ ...D.createDesign(), V: 900 });
+  assert.match(over.checks.find((c) => c.id === 'links').text, /wider or deeper/);
+});

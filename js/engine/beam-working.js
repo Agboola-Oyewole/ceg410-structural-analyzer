@@ -73,7 +73,13 @@ function diagramFig(a, what, caption) {
       for (const x of s.zeroV) marks.push({ x, y: 0, zero: true });
     }
   } else if (what === 'M') {
-    for (const p of a.points) marks.push({ x: p.x, y: a.M(p.x, p.x > 0 ? -1 : 1) });
+    for (const p of a.points) {
+      const l = p.x > 0 ? a.M(p.x, -1) : null;
+      const r = p.x < a.L ? a.M(p.x, 1) : null;
+      const jump = l !== null && r !== null && Math.abs(r - l) > 1e-6; // a couple acts here
+      if (l !== null) marks.push({ x: p.x, y: l, side: jump ? -1 : 0 });
+      if (r !== null && (l === null || jump)) marks.push({ x: p.x, y: r, side: jump ? 1 : 0 });
+    }
     for (const s of a.segments) for (const x of s.zeroV) marks.push({ x, y: poly.at(s.M, x), peak: true });
     for (const x of a.extremes.contraflexure) marks.push({ x, y: 0, zero: true });
   } else {
@@ -196,7 +202,7 @@ export function buildBeamWorking(a) {
   });
   const mBlocks = [
     { t: 'p', text: 'Plot $M(x)$. The moment peaks where $V = 0$, and changes sign (contraflexure) where $M = 0$.' },
-    diagramFig(a, 'M', 'Bending moment M (kN·m): sagging (+) drawn above the line'),
+    diagramFig(a, 'M', 'Bending moment M (kN·m), on the tension side: sagging (+) drawn below the line'),
   ];
   if (e.Mmax.M > 1e-9) mBlocks.push({ t: 'result', tex: `M_{\\max} = ${kNm(e.Mmax.M)} \\text{ (sagging) at } x = ${n(e.Mmax.x)}\\text{ m}` });
   if (e.Mmin.M < -1e-9) mBlocks.push({ t: 'result', tex: `M_{\\min} = ${kNm(e.Mmin.M)} \\text{ (hogging) at } x = ${n(e.Mmin.x)}\\text{ m}` });

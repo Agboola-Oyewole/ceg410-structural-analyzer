@@ -247,7 +247,7 @@ export function beamSceneMarkup(state, { analysis = null, show = false, room = I
 
 const DIAGRAMS = {
   V: { title: 'V', unit: 'kN', full: 'Shear force', scale: 1, dp: 2 },
-  M: { title: 'M', unit: 'kN·m', full: 'Bending moment (sagging +)', scale: 1, dp: 2 },
+  M: { title: 'M', unit: 'kN·m', full: 'Bending moment, drawn on the tension side (sagging + below the line)', scale: 1, dp: 2 },
   v: { title: 'v', unit: 'mm', full: 'Deflection', scale: 1000, dp: 2 },
 };
 
@@ -270,7 +270,8 @@ function diagramMarkup(a, d, sx, y0, points) {
   const pts = sampled(a, d.key);
   const ext = Math.max(1e-12, ...pts.map((p) => Math.abs(p.y)));
   const axis = y0 + d.axis;
-  const sy = (v) => axis - (v / ext) * d.amp;
+  const dir = d.key === 'M' ? -1 : 1; // M on the tension side: sagging (+) below the line, as on the frame page
+  const sy = (v) => axis - dir * (v / ext) * d.amp;
   const [xa, xb] = [sx(0), sx(a.L)];
   let out = `<text class="diag-title" x="${px(xa - 12)}" y="${px(axis - 2)}" text-anchor="end"><title>${def.full}</title><tspan class="diag-symbol">${def.title}</tspan><tspan x="${px(xa - 12)}" dy="13">${def.unit}</tspan></text>`;
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${px(sx(p.x))} ${px(sy(p.y))}`).join('');
@@ -279,49 +280,52 @@ function diagramMarkup(a, d, sx, y0, points) {
   out += `<clipPath id="${id}-p"><rect x="${px(xa - 2)}" y="${px(axis - d.amp - 4)}" width="${px(xb - xa + 4)}" height="${px(d.amp + 4)}"/></clipPath>`;
   out += `<clipPath id="${id}-n"><rect x="${px(xa - 2)}" y="${px(axis)}" width="${px(xb - xa + 4)}" height="${px(d.amp + 4)}"/></clipPath>`;
   if (d.key !== 'v') {
-    out += `<path class="diag-fill is-pos" clip-path="url(#${id}-p)" d="${area}"/><path class="diag-fill is-neg" clip-path="url(#${id}-n)" d="${area}"/>`;
+    const [up, down] = dir > 0 ? ['is-pos', 'is-neg'] : ['is-neg', 'is-pos'];
+    out += `<path class="diag-fill ${up}" clip-path="url(#${id}-p)" d="${area}"/><path class="diag-fill ${down}" clip-path="url(#${id}-n)" d="${area}"/>`;
   }
   out += `<path class="diag-axis" d="M${px(xa)} ${px(axis)}H${px(xb)}"/>`;
   out += `<path class="diag-line${d.key === 'v' ? ' is-deflection' : ''}" d="${line}"/>`;
 
-  // values: key points (both sides of a jump) and the peaks
+  // values: key points (both sides of a jump, one each side of it) and the peaks
   const marks = [];
-  const add = (x, y, strong = false) => {
+  const add = (x, y, strong = false, side = 0) => {
     if (Math.abs(y) * def.scale < 10 ** -def.dp / 2 && !strong) return;
-    marks.push({ x, y, strong });
+    marks.push({ x, y, strong, side });
   };
-  if (d.key === 'V') {
+  if (d.key === 'V' || d.key === 'M') {
+    const f = (x, s) => (d.key === 'V' ? a.V(x, s) : a.M(x, s));
     for (const p of points) {
-      const l = p.x > 0 ? a.V(p.x, -1) : null;
-      const r = p.x < a.L ? a.V(p.x, 1) : null;
-      if (l !== null) add(p.x, l);
-      if (r !== null && (l === null || Math.abs(r - l) > 1e-6)) add(p.x, r);
+      const l = p.x > 0 ? f(p.x, -1) : null;
+      const r = p.x < a.L ? f(p.x, 1) : null;
+      const jump = l !== null && r !== null && Math.abs(r - l) > 1e-6;
+      if (l !== null) add(p.x, l, false, jump ? -1 : 0);
+      if (r !== null && (l === null || jump)) add(p.x, r, false, jump ? 1 : 0);
     }
-  } else if (d.key === 'M') {
-    for (const p of points) {
-      const l = p.x > 0 ? a.M(p.x, -1) : null;
-      const r = p.x < a.L ? a.M(p.x, 1) : null;
-      if (l !== null) add(p.x, l);
-      if (r !== null && (l === null || Math.abs(r - l) > 1e-6)) add(p.x, r);
-    }
-    for (const s of a.segments) for (const x of s.zeroV) add(x, a.M(x), true);
+    if (d.key === 'M') for (const s of a.segments) for (const x of s.zeroV) add(x, a.M(x), true);
   } else {
     const e = a.extremes.deflection;
     add(e.x, e.v, true);
   }
-  // greedy: strongest first, skip any too close to one already placed
+  // greedy: strongest first; a label that would clash tries just inside the
+  // curve, then a line or two further out, and is skipped only if all clash
   marks.sort((p, q) => Number(q.strong) - Number(p.strong) || Math.abs(q.y) - Math.abs(p.y));
   const placed = [];
   for (const m of marks) {
     const x = sx(m.x);
     const y = sy(m.y);
-    const below = m.y < 0;
-    const ty = below ? y + 14 : y - 6;
+    const below = y > axis + 1e-6;
     const text = `${fmt(m.y * def.scale, def.dp)}${m.strong && d.key !== 'V' ? ` (x = ${fmt(m.x, 2)})` : ''}`;
     const w = text.length * 6.4;
-    if (placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 + 4 && Math.abs(p.ty - ty) < 13)) continue;
-    placed.push({ x, ty, w });
-    out += `<circle class="diag-dot" cx="${px(x)}" cy="${px(y)}" r="2.6"/><text class="diag-value" x="${px(x)}" y="${px(ty)}" text-anchor="middle">${text}</text>`;
+    const anchor = m.side < 0 ? 'end' : m.side > 0 ? 'start' : 'middle';
+    const tx = x + m.side * 5;
+    const left = anchor === 'start' ? tx : anchor === 'end' ? tx - w : tx - w / 2;
+    const free = (ty) => !placed.some((p) => left < p.r + 4 && left + w > p.l - 4 && Math.abs(p.ty - ty) < 13);
+    const outRow = (k) => (below ? y + 14 + 14 * k : y - 6 - 14 * k);
+    const inside = Math.abs(y - axis) >= 16 ? [below ? y - 5 : y + 13] : []; // between the curve and the axis
+    const ty = [outRow(0), ...inside, outRow(1), outRow(2)].find(free);
+    if (ty === undefined) continue;
+    placed.push({ l: left, r: left + w, ty });
+    out += `<circle class="diag-dot" cx="${px(x)}" cy="${px(y)}" r="2.6"/><text class="diag-value" x="${px(tx)}" y="${px(ty)}" text-anchor="${anchor}">${text}</text>`;
   }
   return `<g class="diagram">${out}</g>`;
 }

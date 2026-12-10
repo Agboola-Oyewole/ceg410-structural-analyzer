@@ -31,7 +31,7 @@ function dataSection(r) {
         ['Links $f_{yv}$', `${n(m.fyv)} N/mm²`],
         ['Aggregate size $h_{agg}$', `${n(m.agg)} mm`],
         ['Span $L$', `${n(m.L)} m, ${SUPPORT_TYPES[m.support].toLowerCase()}`],
-        ...(m.Msag > 0 ? [['Moment at midspan (sagging)', `${n(m.Msag, 2)} kN·m`]] : []),
+        ...(m.Msag > 0 && m.support !== 'cantilever' ? [['Moment at midspan (sagging)', `${n(m.Msag, 2)} kN·m`]] : []),
         ...(m.Mhog > 0 ? [['Moment over the support (hogging)', `${n(m.Mhog, 2)} kN·m`]] : []),
         ['Shear at the support $V$', `${n(m.V, 2)} kN`],
       ],

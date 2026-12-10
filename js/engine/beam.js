@@ -15,6 +15,7 @@
 //
 // Pure module: no DOM.
 
+import { wrongPageMessage } from './file-kind.js';
 import { solve, SingularMatrixError } from './linalg.js';
 
 export class BeamError extends Error {
@@ -109,7 +110,7 @@ export function deserializeBeam(text) {
   } catch {
     throw new BeamError("That file isn't valid JSON.");
   }
-  if (raw?.kind !== 'beam') throw new BeamError("That file isn't a beam. Open it on the Truss page instead.");
+  if (raw?.kind !== 'beam') throw new BeamError(wrongPageMessage(raw, 'beam'));
   const b = createBeam(String(raw.meta?.title ?? 'Untitled beam'), Number(raw.L));
   if (!(b.L > 0)) throw new BeamError('The beam in that file has no length.');
   if (Number(raw.E) > 0) b.E = Number(raw.E);

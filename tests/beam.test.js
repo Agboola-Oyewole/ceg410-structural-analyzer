@@ -171,7 +171,7 @@ test('editing: a support on a support replaces it; shortening the beam keeps ite
   B.setLength(b, 5);
   assert.equal(b.loads.filter((l) => l.type === 'udl').length, 0, 'a UDL squeezed to nothing goes');
   assert.throws(() => B.addLoad(b, { type: 'udl', x1: 2, x2: 2, w1: 1 }), B.BeamError);
-  assert.throws(() => B.deserializeBeam('{"kind":"truss"}'), /isn't a beam/);
+  assert.throws(() => B.deserializeBeam('{"kind":"truss"}'), /Truss page/);
   const again = B.deserializeBeam(B.serializeBeam(b));
   assert.deepEqual(again.supports.map((s) => [s.x, s.type]), b.supports.map((s) => [s.x, s.type]));
 });
@@ -223,5 +223,33 @@ test('every diagram on the sheet draws with real numbers', () => {
       assert.ok(html.includes('<svg'), `${name}: ${f.caption}`);
       for (const bad of ['NaN', 'undefined', 'Infinity', 'null']) assert.ok(!html.includes(bad), `${name}: "${bad}" in ${f.caption}`);
     }
+  }
+});
+
+test('the BMD is drawn on the tension side and shows both values where a couple acts', () => {
+  const a = solve(example('continuous.json')); // 15 kN·m couple at x = 9
+  const fig = buildBeamWorking(a).sections.flatMap((s) => s.blocks).find((b) => b.t === 'fig' && b.kind === 'diagram' && b.what === 'M');
+  assert.match(fig.caption, /tension side/);
+  const atC = fig.marks.filter((m) => Math.abs(m.x - 9) < 1e-9);
+  assert.equal(atC.length, 2, 'left and right of the couple');
+  assert.ok(Math.abs(atC[1].y - atC[0].y - 15) < 1e-6, 'they differ by the couple');
+  const html = figureHtml(fig);
+  for (const m of atC) assert.ok(html.includes(Math.abs(m.y).toFixed(2)), `${m.y.toFixed(2)} is labelled`);
+  // sagging drawn below the zero line: the sagging peak's label sits lower than the axis
+  const axisY = Number(html.match(/class="f-diag-axis" x1="[^"]+" y1="([^"]+)"/)[1]);
+  const peak = fig.marks.find((m) => m.peak && m.y > 0);
+  const label = [...html.matchAll(/<text[^>]*y="([^"]+)"[^>]*>([^<]*)<\/text>/g)].find(([, , t]) => t.startsWith(peak.y.toFixed(2)));
+  assert.ok(Number(label[1]) > axisY, 'sagging below the line');
+});
+
+test('the canvas draws every example with its diagrams', async () => {
+  const { beamSceneMarkup } = await import('../js/render/beam-canvas.js');
+  for (const name of EXAMPLES) {
+    const model = example(name);
+    const view = { scale: 60, ox: 80, oy: 200 };
+    const svg = beamSceneMarkup({ model, view, selection: null, settings: {} }, { analysis: solve(model), show: true, room: 900 });
+    assert.match(svg, /class="diagram"/, name);
+    assert.match(svg, /tension side/, `${name}: BMD title`);
+    for (const bad of ['NaN', 'undefined', 'Infinity']) assert.ok(!svg.includes(bad), `${name}: "${bad}"`);
   }
 });
