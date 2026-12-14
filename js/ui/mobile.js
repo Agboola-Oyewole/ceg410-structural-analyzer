@@ -2,21 +2,27 @@
 //   • a page switcher (Truss / Beams / Slope-deflection) in the top bar;
 //   • a "more" menu holding New, Open, Save and the light/dark switch;
 //   • the panel as a bottom sheet: closed (just the tabs), half or full screen;
-//   • two-finger pinch to zoom and pan the canvas (any touch screen).
+//   • two-finger pinch to zoom and pan the canvas (any touch screen);
+//   • a bar under the drawing to edit or delete what's selected;
+//   • the current tool's hint, worded for tapping, when a tool is picked.
 // The desktop layout is unchanged: the CSS only uses these on narrow screens.
 
 import { icons } from './icons.js';
 import { zoomAt } from '../render/viewport.js';
+import { touchHint } from '../core/touch.js';
+import { esc } from '../core/format.js';
 
 export const PHONE = window.matchMedia('(max-width: 860px)');
 
-export function initMobile({ store, pinch = true }) {
+export function initMobile({ store, actions = null, pinch = true }) {
   const app = document.querySelector('.app');
   app.dataset.sheet = 'closed';
   pageSwitcher();
   moreMenu();
   bottomSheet(app);
   if (pinch) pinchZoom(store);
+  if (actions?.deleteSelection) selectionBar(app, store, actions);
+  if (document.querySelector('#canvas')) toolHint(store);
 }
 
 /** A native select (the phone's own picker) listing the pages in the top-bar nav. */
@@ -190,4 +196,95 @@ function pinchZoom(store) {
   };
   wrap.addEventListener('pointerup', lift, true);
   wrap.addEventListener('pointercancel', lift, true);
+}
+
+const KIND_NAMES = { joint: 'Joint', member: 'Member', support: 'Support', load: 'Load', mload: 'Load' };
+
+/**
+ * With the sheet closed, a tap that selects something shows a bar under the
+ * drawing: its name, Edit (opens Properties) and Delete.
+ */
+function selectionBar(app, store, actions) {
+  const wrap = document.querySelector('#canvas-wrap');
+  const panel = document.querySelector('#panel');
+  if (!wrap || !panel) return;
+  const bar = document.createElement('div');
+  bar.className = 'sel-bar';
+  bar.hidden = true;
+  bar.innerHTML =
+    '<span class="sel-bar-text"></span>' +
+    '<button type="button" class="btn btn-outline btn-sm" data-sel="edit">Edit</button>' +
+    `<button type="button" class="btn btn-danger btn-sm" data-sel="delete">${icons.delete}<span>Delete</span></button>` +
+    `<button type="button" class="icon-btn" data-sel="close" aria-label="Deselect">${icons.x}</button>`;
+  wrap.append(bar);
+  const text = bar.querySelector('.sel-bar-text');
+
+  // the panel's own heading names the selection ("Joint D", "Point load 20 kN ↓ at B");
+  // a selection's heading is the one with a close button
+  const name = (sel) => {
+    const head = panel.querySelector('.panel-body .panel-head:has([data-action="deselect"])');
+    const kind = head?.querySelector('.panel-kind')?.textContent.replace(/\s*·\s*results$/i, '').trim();
+    const title = head?.querySelector('.panel-title')?.textContent.trim();
+    if (kind && title) return [kind, title];
+    const model = store.state.model;
+    const label = (model.joints ?? []).concat(model.members ?? []).find((o) => o.id === sel.id)?.label ?? '';
+    return [KIND_NAMES[sel.kind] ?? 'Selected', label];
+  };
+  const update = () => {
+    const sel = store.state.selection;
+    const show = Boolean(PHONE.matches && sel && app.dataset.sheet === 'closed');
+    bar.hidden = !show;
+    if (!show) return;
+    const [kind, title] = name(sel);
+    text.innerHTML = `<b>${esc(kind)}</b> ${esc(title)}`;
+  };
+  let frame = 0;
+  const schedule = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(update); // after the panel has drawn the new selection
+  };
+  store.subscribe(schedule);
+  new MutationObserver(schedule).observe(app, { attributes: true, attributeFilter: ['data-sheet'] });
+  PHONE.addEventListener('change', schedule);
+  bar.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-sel]');
+    if (!btn) return;
+    if (btn.dataset.sel === 'edit') {
+      store.set({ panelTab: 'properties' });
+      panel.querySelector('[data-tab="properties"]')?.click(); // opens the sheet
+    } else if (btn.dataset.sel === 'delete') actions.deleteSelection();
+    else store.set({ selection: null });
+  });
+}
+
+/** When a tool is picked on a phone, its hint (there is no status bar) shows for a few seconds. */
+function toolHint(store) {
+  const wrap = document.querySelector('#canvas-wrap');
+  const source = document.querySelector('#status-hint');
+  if (!wrap || !source) return;
+  const pill = document.createElement('div');
+  pill.className = 'tool-hint';
+  pill.hidden = true;
+  pill.setAttribute('role', 'status');
+  wrap.append(pill);
+  let tool = store.state.tool;
+  let timer = 0;
+  const hide = () => {
+    clearTimeout(timer);
+    pill.hidden = true;
+  };
+  store.subscribe(() => {
+    if (store.state.tool === tool) return;
+    tool = store.state.tool;
+    if (!PHONE.matches) return;
+    requestAnimationFrame(() => {
+      const text = touchHint(source.textContent);
+      if (!text) return hide();
+      pill.textContent = text;
+      pill.hidden = false;
+      clearTimeout(timer);
+      timer = setTimeout(hide, 5000);
+    });
+  });
+  document.querySelector('#canvas').addEventListener('pointerdown', hide);
 }

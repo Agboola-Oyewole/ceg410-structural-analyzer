@@ -2,9 +2,7 @@
 
 import { toScreen, toWorld, zoomAt } from '../render/viewport.js';
 import * as M from '../engine/model.js';
-
-const SNAP_PX = 12;
-const DRAG_THRESHOLD_PX = 3;
+import { JOINT_REACH, MEMBER_REACH, TAP_SLOP, DRAW_SLOP, isTouch, pick, segmentDistance } from '../core/touch.js';
 
 export const TOOL_KEYS = { v: 'select', j: 'joint', m: 'member', s: 'support', l: 'load', c: 'section', e: 'delete' };
 
@@ -24,7 +22,7 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
   function nearestJoint(sx, sy, excludeId = null) {
     const { model, view } = st();
     let best = null;
-    let bestDist = SNAP_PX;
+    let bestDist = pick(JOINT_REACH, ui.touch);
     for (const j of model.joints) {
       if (j.id === excludeId) continue;
       const [jx, jy] = toScreen(view, j.x, j.y);
@@ -62,6 +60,29 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
     return { x, y, joint: null };
   }
 
+  function nearestMember(sx, sy) {
+    const { model, view } = st();
+    let best = null;
+    let bestDist = pick(MEMBER_REACH, ui.touch);
+    for (const m of model.members) {
+      const [a, b] = [M.jointById(model, m.i), M.jointById(model, m.j)];
+      if (!a || !b) continue;
+      const d = segmentDistance([sx, sy], toScreen(view, a.x, a.y), toScreen(view, b.x, b.y));
+      if (d < bestDist) [best, bestDist] = [m, d];
+    }
+    return best;
+  }
+
+  /** What a press picks. A finger gets the nearest joint, then member, within its reach. */
+  function pickAt(sx, sy, hit) {
+    if (!ui.touch || (hit && hit.kind !== 'member')) return hit;
+    const j = nearestJoint(sx, sy);
+    if (j) return { kind: 'joint', id: j.id, joint: null };
+    if (hit) return hit;
+    const m = nearestMember(sx, sy);
+    return m ? { kind: 'member', id: m.id, joint: null } : null;
+  }
+
   function tryCommit(label, mutate) {
     try {
       return store.commit(label, mutate);
@@ -93,15 +114,83 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
     startPan(e, sx, sy);
   }
 
-  function onJointToolDown(sx, sy) {
-    const p = snapPoint(sx, sy);
+  // Joint and Member tools act when the pointer lifts, so a finger can slide
+  // to the right spot first. Dragging with the Member tool draws one member
+  // from where the press began to where it ends; taps chain members.
+  function startPress(e, sx, sy) {
+    ui.press = { id: e.pointerId, sx, sy, moved: false };
+    ui.snap = snapPoint(sx, sy);
+    svg.setPointerCapture(e.pointerId);
+    requestRender('overlay');
+  }
+
+  /** Where a member drawn by this press starts: the chain's end joint, or the point pressed. */
+  function pressStart(pr) {
+    const down = snapPoint(pr.sx, pr.sy);
+    const chain = ui.chainStart ? M.jointById(st().model, ui.chainStart) : null;
+    return chain && down.joint?.id === chain.id ? { chain, down } : { chain: null, down };
+  }
+
+  function movePress(pr, sx, sy) {
+    if (!pr.moved && Math.hypot(sx - pr.sx, sy - pr.sy) >= pick(DRAW_SLOP, ui.touch)) pr.moved = true;
+    if (st().tool === 'member' && pr.moved) {
+      const { chain, down } = pressStart(pr);
+      ui.drawFrom = chain ? null : { x: down.x, y: down.y };
+    }
+    ui.snap = st().tool === 'member' && !pr.moved ? snapPoint(pr.sx, pr.sy) : snapPoint(sx, sy);
+    ui.world = [ui.snap.x, ui.snap.y];
+    requestRender('overlay');
+  }
+
+  function endPress(e) {
+    const pr = ui.press;
+    ui.press = null;
+    ui.drawFrom = null;
+    try {
+      svg.releasePointerCapture(e.pointerId);
+    } catch {
+      /* already released */
+    }
+    const [sx, sy] = localPoint(e);
+    if (st().tool === 'joint') placeJoint(snapPoint(sx, sy));
+    else if (pr.moved) drawMember(pr, sx, sy);
+    else chainTo(snapPoint(pr.sx, pr.sy));
+    if (ui.touch) ui.snap = null; // a lifted finger leaves no hover
+    requestRender();
+  }
+
+  function cancelPress() {
+    ui.press = null;
+    ui.drawFrom = null;
+    ui.snap = null;
+    requestRender();
+  }
+
+  function placeJoint(p) {
     if (p.joint) return selectJoint(p.joint.id);
     const joint = tryCommit('Add joint', (m) => M.addJoint(m, p.x, p.y));
     if (joint) selectJoint(joint.id);
   }
 
-  function onMemberToolDown(sx, sy) {
-    const p = snapPoint(sx, sy);
+  /** A press dragged from one point to another: one member between them. */
+  function drawMember(pr, sx, sy) {
+    const { chain, down } = pressStart(pr);
+    const from = chain ?? down;
+    const end = snapPoint(sx, sy);
+    if (Math.abs(end.x - from.x) < 1e-9 && Math.abs(end.y - from.y) < 1e-9) return chainTo(down);
+    const result = tryCommit('Add member', (m) => {
+      const a = chain ? M.jointById(m, chain.id) : down.joint ? M.jointById(m, down.joint.id) : M.addJoint(m, down.x, down.y);
+      const b = end.joint ? M.jointById(m, end.joint.id) : M.addJoint(m, end.x, end.y);
+      return { end: b, member: M.addMember(m, a.id, b.id) };
+    });
+    if (result) {
+      ui.chainStart = result.end.id;
+      store.set({ selection: { kind: 'member', id: result.member.id } });
+    }
+  }
+
+  /** A tap (or click) with the Member tool: start a chain, extend it, or finish it. */
+  function chainTo(p) {
     const start = ui.chainStart ? M.jointById(st().model, ui.chainStart) : null;
 
     if (!start) {
@@ -135,24 +224,24 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
     return nearestJoint(sx, sy)?.id ?? null;
   }
 
-  function onSupportDown(sx, sy, hit) {
+  function onSupportDown(e, sx, sy, hit) {
     const jointId = jointUnderCursor(sx, sy, hit);
-    if (!jointId) return toast('Click on a joint to add a support.');
+    if (!jointId) return startPan(e, sx, sy, 'Click on a joint to add a support.');
     const type = st().toolOptions.supportType;
     if (tryCommit('Add support', (m) => M.setSupport(m, jointId, type)) !== null) selectJoint(jointId);
   }
 
-  function onLoadDown(sx, sy, hit) {
+  function onLoadDown(e, sx, sy, hit) {
     const jointId = jointUnderCursor(sx, sy, hit);
-    if (!jointId) return toast('Click on a joint to apply the load.');
+    if (!jointId) return startPan(e, sx, sy, 'Click on a joint to apply the load.');
     const { Fx, Fy } = st().toolOptions;
     if (Fx === 0 && Fy === 0) return toast('Set Fx or Fy in the bar above first.');
     if (tryCommit('Add load', (m) => M.setLoad(m, jointId, Fx, Fy)) !== null) selectJoint(jointId);
   }
 
   const DELETE_LABELS = { joint: 'Delete joint', member: 'Delete member', support: 'Delete support', load: 'Delete load' };
-  function onDeleteDown(hit) {
-    if (!hit) return;
+  function onDeleteDown(e, sx, sy, hit) {
+    if (!hit) return startPan(e, sx, sy);
     tryCommit(DELETE_LABELS[hit.kind], (m) => M.removeEntity(m, hit.kind, hit.id));
   }
 
@@ -175,9 +264,10 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
     if (s) store.set({ cut: { ...cut, side: s } });
   }
 
-  function startPan(e, sx, sy) {
+  /** Drag empty space to pan. A tap that misses (no pan) shows `miss`. */
+  function startPan(e, sx, sy, miss = null) {
     const { view } = st();
-    ui.drag = { type: 'pan', sx, sy, ox: view.ox, oy: view.oy };
+    ui.drag = { type: 'pan', sx, sy, ox: view.ox, oy: view.oy, moved: false, miss };
     svg.setPointerCapture(e.pointerId);
     requestRender();
   }
@@ -187,39 +277,45 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
   svg.addEventListener('pointerdown', (e) => {
     if (e.button === 2) return;
     svg.focus({ preventScroll: true });
+    ui.touch = isTouch(e);
     const [sx, sy] = localPoint(e);
     if (e.button === 1 || ui.spaceDown) {
       e.preventDefault();
       return startPan(e, sx, sy);
     }
-    if (e.button !== 0) return;
-    const hit = hitTarget(e.target);
+    if (e.button !== 0 || ui.press || ui.drag) return;
+    const hit = pickAt(sx, sy, hitTarget(e.target));
     switch (st().tool) {
       case 'select':
         return onSelectDown(e, sx, sy, hit);
       case 'joint':
-        return onJointToolDown(sx, sy);
       case 'member':
-        return onMemberToolDown(sx, sy);
+        return startPress(e, sx, sy);
       case 'support':
-        return onSupportDown(sx, sy, hit);
+        return onSupportDown(e, sx, sy, hit);
       case 'load':
-        return onLoadDown(sx, sy, hit);
+        return onLoadDown(e, sx, sy, hit);
       case 'section':
         return onSectionDown(e, sx, sy);
       case 'delete':
-        return onDeleteDown(hit);
+        return onDeleteDown(e, sx, sy, hit);
     }
   });
 
   svg.addEventListener('pointermove', (e) => {
     const [sx, sy] = localPoint(e);
     const { view, tool } = st();
+    ui.touch = isTouch(e);
     ui.cursor = { sx, sy };
     ui.world = toWorld(view, sx, sy);
     const d = ui.drag;
 
+    if (ui.press) {
+      if (ui.press.id === e.pointerId) movePress(ui.press, sx, sy);
+      return;
+    }
     if (d?.type === 'pan') {
+      if (Math.hypot(sx - d.sx, sy - d.sy) >= pick(TAP_SLOP, ui.touch)) d.moved = true;
       store.set({ view: { ...view, ox: d.ox + (sx - d.sx), oy: d.oy + (sy - d.sy) } });
       return;
     }
@@ -231,7 +327,7 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
       return;
     }
     if (d?.type === 'joint') {
-      if (!d.moved && Math.hypot(sx - d.sx, sy - d.sy) < DRAG_THRESHOLD_PX) return;
+      if (!d.moved && Math.hypot(sx - d.sx, sy - d.sy) < pick(TAP_SLOP, ui.touch)) return;
       d.moved = true;
       const p = snapPoint(sx, sy, { joints: false });
       try {
@@ -259,13 +355,15 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
     }
     if (d.type === 'joint') store.endLive();
     if (d.type === 'cut') finishCut(d);
+    if (d.type === 'pan' && !d.moved && d.miss) toast(ui.touch ? d.miss.replace('Click', 'Tap') : d.miss);
     requestRender();
   }
-  svg.addEventListener('pointerup', endDrag);
-  svg.addEventListener('pointercancel', endDrag);
+  svg.addEventListener('pointerup', (e) => (ui.press?.id === e.pointerId ? endPress(e) : endDrag(e)));
+  // a second finger (pinch) cancels the first: nothing is added
+  svg.addEventListener('pointercancel', (e) => (ui.press?.id === e.pointerId ? cancelPress() : endDrag(e)));
 
   svg.addEventListener('pointerleave', () => {
-    if (ui.drag) return;
+    if (ui.drag || ui.press) return;
     ui.cursor = null;
     ui.world = null;
     ui.snap = null;
@@ -340,6 +438,7 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
       return;
     }
     if (e.key === 'Escape') {
+      if (ui.press) cancelPress();
       if (ui.chainStart) ui.chainStart = null;
       else if (st().tool === 'section' && st().cut) store.set({ cut: null });
       else if (st().selection) store.set({ selection: null });
@@ -371,6 +470,8 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
     ui.spaceDown = false;
     if (ui.drag?.type === 'joint') store.endLive();
     ui.drag = null;
+    ui.press = null;
+    ui.drawFrom = null;
     requestRender();
   });
 }

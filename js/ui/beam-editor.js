@@ -4,9 +4,10 @@
 import { toScreen, toWorld, zoomAt } from '../render/viewport.js';
 import * as B from '../engine/beam.js';
 import { keyPoints } from '../engine/beam.js';
+import { TAP_SLOP, isTouch, pick } from '../core/touch.js';
 
-const MAGNET_PX = 9; // snap onto an existing key point within this distance
-const DRAG_THRESHOLD_PX = 3;
+const MAGNET = { mouse: 9, touch: 16 }; // snap onto an existing key point within this distance
+const ITEM_REACH = { mouse: 0, touch: 26 }; // a finger picks the nearest support or load this close
 const REACH_PX = 170; // clicks further than this from the beam pan instead
 
 export const BEAM_TOOL_KEYS = { v: 'select', s: 'support', p: 'point', u: 'udl', m: 'moment', e: 'delete' };
@@ -31,7 +32,7 @@ export function createBeamEditor({ svg, store, ui, toast, requestRender, actions
     let x = toWorld(view, sx, 0)[0];
     if (magnet) {
       const others = exclude ? { L, supports: model.supports.filter((q) => q.id !== exclude), loads: model.loads.filter((q) => q.id !== exclude) } : model;
-      const near = keyPoints(others).find((p) => Math.abs(toScreen(view, p.x, 0)[0] - sx) <= MAGNET_PX);
+      const near = keyPoints(others).find((p) => Math.abs(toScreen(view, p.x, 0)[0] - sx) <= pick(MAGNET, ui.touch));
       if (near) return near.x;
     }
     x = settings.snap ? Math.round(x / settings.grid) * settings.grid : Math.round(x * 1000) / 1000;
@@ -54,9 +55,34 @@ export function createBeamEditor({ svg, store, ui, toast, requestRender, actions
 
   const select = (kind, id) => store.set({ selection: id ? { kind, id } : null });
 
+  /** What a press picks. A finger gets the beam's end, or the nearest support or load, within its reach. */
+  function pickAt(sx, sy, hit) {
+    if (!ui.touch || (hit && hit.kind !== 'beam')) return hit;
+    const { model, view } = st();
+    const reach = ITEM_REACH.touch;
+    const dy = sy - view.oy;
+    if (Math.abs(dy) > 90) return hit;
+    const [ex] = toScreen(view, model.L, 0);
+    if (Math.hypot(sx - ex, dy) <= reach) return { kind: 'end', id: null };
+    const X = (x) => toScreen(view, x, 0)[0];
+    let best = null;
+    let bestD = reach;
+    // supports hang below the beam and loads stand above it: prefer the side pressed
+    const consider = (kind, id, d, below) => {
+      const score = d + (below === dy > 0 ? 0 : 12);
+      if (score < bestD) [best, bestD] = [{ kind, id }, score];
+    };
+    for (const q of model.supports) consider('support', q.id, Math.abs(X(q.x) - sx), true);
+    for (const l of model.loads) {
+      const d = l.type === 'udl' ? Math.max(0, X(Math.min(l.x1, l.x2)) - sx, sx - X(Math.max(l.x1, l.x2))) : Math.abs(X(l.x) - sx);
+      consider('load', l.id, d, false);
+    }
+    return best ?? hit;
+  }
+
   function startPan(e, sx, sy) {
     const { view } = st();
-    ui.drag = { type: 'pan', sx, sy, ox: view.ox, oy: view.oy };
+    ui.drag = { type: 'pan', sx, sy, ox: view.ox, oy: view.oy, moved: false };
     svg.setPointerCapture(e.pointerId);
     requestRender();
   }
@@ -125,19 +151,41 @@ export function createBeamEditor({ svg, store, ui, toast, requestRender, actions
     });
   }
 
+  // Supports, point loads and couples go where the pointer lifts, so a finger
+  // can slide along the beam (the x = … tag above shows where) first.
   function onAddDown(e, sx, sy) {
     const { tool, toolOptions: o } = st();
     if (!nearBeam(sy)) return startPan(e, sx, sy);
-    const x = snapX(sx);
+    if (tool === 'point' && !o.P) return toast('Set P in the bar above first.');
+    if (tool === 'moment' && !o.M) return toast('Set M in the bar above first.');
+    if (tool === 'udl') return addAt(snapX(sx), e, sx, sy);
+    ui.press = { id: e.pointerId };
+    ui.beamX = snapX(sx);
+    svg.setPointerCapture(e.pointerId);
+    requestRender('overlay');
+  }
+
+  function endPress(e) {
+    ui.press = null;
+    try {
+      svg.releasePointerCapture(e.pointerId);
+    } catch {
+      /* already released */
+    }
+    addAt(snapX(localPoint(e)[0]));
+    if (ui.touch) ui.beamX = null; // a lifted finger leaves no hover
+    requestRender();
+  }
+
+  function addAt(x, e, sx, sy) {
+    const { tool, toolOptions: o } = st();
     if (tool === 'support') {
       const s = tryCommit('Add support', (m) => B.addSupport(m, x, o.supportType));
       if (s) select('support', s.id);
     } else if (tool === 'point') {
-      if (!o.P) return toast('Set P in the bar above first.');
       const l = tryCommit('Add point load', (m) => B.addLoad(m, { type: 'point', x, P: o.P }));
       if (l) select('load', l.id);
     } else if (tool === 'moment') {
-      if (!o.M) return toast('Set M in the bar above first.');
       const l = tryCommit('Add moment', (m) => B.addLoad(m, { type: 'moment', x, M: o.M }));
       if (l) select('load', l.id);
     } else if (tool === 'udl') {
@@ -166,13 +214,14 @@ export function createBeamEditor({ svg, store, ui, toast, requestRender, actions
   svg.addEventListener('pointerdown', (e) => {
     if (e.button === 2) return;
     svg.focus({ preventScroll: true });
+    ui.touch = isTouch(e);
     const [sx, sy] = localPoint(e);
     if (e.button === 1 || ui.spaceDown) {
       e.preventDefault();
       return startPan(e, sx, sy);
     }
-    if (e.button !== 0) return;
-    const hit = hitTarget(e.target);
+    if (e.button !== 0 || ui.press || ui.drag) return;
+    const hit = pickAt(sx, sy, hitTarget(e.target));
     const { tool } = st();
     if (tool === 'select') return onSelectDown(e, sx, sy, hit);
     if (tool === 'delete') return hit ? onDeleteDown(hit) : startPan(e, sx, sy);
@@ -182,10 +231,18 @@ export function createBeamEditor({ svg, store, ui, toast, requestRender, actions
   svg.addEventListener('pointermove', (e) => {
     const [sx, sy] = localPoint(e);
     const { view, tool } = st();
+    ui.touch = isTouch(e);
     ui.cursor = { sx, sy };
     ui.world = toWorld(view, sx, sy);
     const d = ui.drag;
 
+    if (ui.press) {
+      if (ui.press.id === e.pointerId) {
+        ui.beamX = snapX(sx);
+        requestRender('overlay');
+      }
+      return;
+    }
     if (d?.type === 'pan') {
       store.set({ view: { ...view, ox: d.ox + (sx - d.sx), oy: d.oy + (sy - d.sy) } });
       return;
@@ -198,7 +255,7 @@ export function createBeamEditor({ svg, store, ui, toast, requestRender, actions
     }
     if (d?.type === 'item' || d?.type === 'end') {
       ui.beamX = null;
-      if (!d.moved && Math.hypot(sx - d.sx, sy - d.sy) < DRAG_THRESHOLD_PX) return;
+      if (!d.moved && Math.hypot(sx - d.sx, sy - d.sy) < pick(TAP_SLOP, ui.touch)) return;
       d.moved = true;
       if (d.type === 'item') moveItem(d, sx);
       else stretch(d, sx);
@@ -222,11 +279,20 @@ export function createBeamEditor({ svg, store, ui, toast, requestRender, actions
     if (d.type === 'udl') finishUdl(d);
     requestRender();
   }
-  svg.addEventListener('pointerup', endDrag);
-  svg.addEventListener('pointercancel', endDrag);
+  svg.addEventListener('pointerup', (e) => (ui.press?.id === e.pointerId ? endPress(e) : endDrag(e)));
+  // a second finger (pinch) cancels the first: nothing is added
+  svg.addEventListener('pointercancel', (e) => {
+    if (ui.press?.id === e.pointerId) {
+      ui.press = null;
+      ui.beamX = null;
+      return requestRender();
+    }
+    if (ui.drag?.type === 'udl') ui.drag = null; // nor is a half-dragged load
+    endDrag(e);
+  });
 
   svg.addEventListener('pointerleave', () => {
-    if (ui.drag) return;
+    if (ui.drag || ui.press) return;
     ui.cursor = null;
     ui.world = null;
     ui.beamX = null;
@@ -290,6 +356,7 @@ export function createBeamEditor({ svg, store, ui, toast, requestRender, actions
       return;
     }
     if (e.key === 'Escape') {
+      ui.press = null;
       if (ui.drag?.type === 'udl') ui.drag = null;
       else if (st().selection) store.set({ selection: null });
       else if (st().tool !== 'select') actions.setTool('select');
@@ -320,6 +387,7 @@ export function createBeamEditor({ svg, store, ui, toast, requestRender, actions
     ui.spaceDown = false;
     if (ui.drag?.type === 'item' || ui.drag?.type === 'end') store.endLive();
     ui.drag = null;
+    ui.press = null;
     requestRender();
   });
 }

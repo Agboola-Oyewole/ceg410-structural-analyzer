@@ -24,7 +24,9 @@ export function frameHint(tool, state, ui) {
       return 'Click to place a joint. It snaps to the grid.';
     case 'member': {
       const start = ui.chainStart && M.jointById(state.model, ui.chainStart);
-      return start ? `Drawing from ${start.label}: click the next point (kept level or plumb) · Esc or right-click to finish.` : 'Click a start point, then keep clicking to chain members.';
+      return start
+        ? `Drawing from ${start.label}: click the next point, or drag a new member (kept level or plumb) · Esc or right-click to finish.`
+        : 'Drag from point to point to draw a member, or click point after point to chain members.';
     }
     case 'support':
       return `Click a joint to give it a ${FRAME_SUPPORTS[state.toolOptions.supportType].label.toLowerCase()} support.`;
@@ -101,7 +103,7 @@ export function createFrameToolbar({ railEl, optionsEl, store, ui, actions, toas
     const chain = optionsEl.querySelector('[data-opt-out="chain"]');
     if (chain) {
       const start = ui.chainStart && M.jointById(store.state.model, ui.chainStart);
-      const html = start ? `Drawing from <b>${esc(start.label)}</b> <button class="btn btn-outline btn-sm" type="button" data-opt-action="finish">Finish (Esc)</button>` : 'Click to start · each click adds a member';
+      const html = start ? `Drawing from <b>${esc(start.label)}</b> <button class="btn btn-outline btn-sm" type="button" data-opt-action="finish">Finish (Esc)</button>` : 'Drag from point to point';
       if (chain.dataset.html !== html) {
         chain.innerHTML = html;
         chain.dataset.html = html;

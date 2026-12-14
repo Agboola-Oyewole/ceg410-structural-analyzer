@@ -456,6 +456,8 @@ a.module {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   outline: none;
 }
 
@@ -720,6 +722,25 @@ a.module {
 .coord-tag {
   font-weight: 500;
   fill: var(--text-2);
+}
+
+/* shown above a finger, which hides the point itself */
+.coord-tag.is-touch {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--text);
+}
+
+/* fingers get bigger targets on members, loads and supports */
+@media (pointer: coarse) {
+  .hit {
+    stroke-width: 30;
+  }
+}
+
+.sel-bar,
+.tool-hint {
+  display: none;
 }
 
 /* Tool options bar (floats over the canvas) */
@@ -2401,6 +2422,83 @@ button.w-card-head:hover {
     bottom: 60px;
   }
 
+  /* the selection: name, Edit, Delete (phones only) */
+  .sel-bar {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 4px 4px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-md);
+  }
+  .sel-bar-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .sel-bar-text b {
+    color: var(--text);
+    font-weight: 650;
+  }
+  .sel-bar .btn {
+    flex: none;
+    height: 36px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .sel-bar .btn .icon {
+    width: 16px;
+    height: 16px;
+  }
+  .sel-bar .icon-btn {
+    flex: none;
+    width: 36px;
+    height: 36px;
+  }
+  /* the tool's hint, for a few seconds after picking it */
+  .tool-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 58px;
+    z-index: 7;
+    display: block;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    transform: translateX(-50%);
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--tooltip-bg);
+    color: var(--tooltip-text);
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: center;
+    box-shadow: var(--shadow-md);
+    animation: hint-in 0.18s ease-out;
+    pointer-events: none; /* touches go through to the drawing */
+  }
+  .sel-bar[hidden],
+  .tool-hint[hidden] {
+    display: none;
+  }
+  /* the bar takes the bottom row: the zoom buttons and hint sit above it */
+  .canvas-wrap:has(.sel-bar:not([hidden])) .zoom-controls {
+    bottom: 60px;
+  }
+  .canvas-wrap:has(.sel-bar:not([hidden])) .tool-hint {
+    bottom: 110px;
+  }
+
   /* the panel as a bottom sheet */
   .panel {
     z-index: 20;
@@ -3388,5 +3486,12 @@ button.w-card-head:hover {
     left: 8px;
     bottom: 8px;
     max-width: none;
+  }
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
   }
 }

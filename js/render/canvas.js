@@ -388,6 +388,14 @@ function cutMarkup(view, cut, section) {
 
 // ───────────────────────── overlay (previews) ─────────────────────────
 
+/** The (x, y) of a point next to it: above a finger, which would hide it, else below right. */
+function coordTag(x, y, p, touch) {
+  const text = `(${fmt(p.x)}, ${fmt(p.y)})`;
+  return touch
+    ? `<text class="coord-tag is-touch" x="${px(x)}" y="${px(y - 40)}" text-anchor="middle">${text}</text>`
+    : `<text class="coord-tag" x="${px(x + 12)}" y="${px(y + 20)}">${text}</text>`;
+}
+
 export function overlayMarkup(state, ui) {
   const { model, view, tool } = state;
   if (ui.drag?.type === 'pan') return '';
@@ -399,8 +407,8 @@ export function overlayMarkup(state, ui) {
     out += `<line class="cut-line cut-draft" x1="${px(x1)}" y1="${px(y1)}" x2="${px(x2)}" y2="${px(y2)}"/>`;
   }
 
-  if (tool === 'member' && ui.chainStart) {
-    const start = jointById(model, ui.chainStart);
+  if (tool === 'member' && (ui.chainStart || ui.drawFrom)) {
+    const start = ui.drawFrom ?? jointById(model, ui.chainStart); // a drag starts where it was pressed
     if (start) {
       const [x1, y1] = toScreen(view, start.x, start.y);
       out += `<circle class="chain-start" cx="${px(x1)}" cy="${px(y1)}" r="10"/>`;
@@ -432,7 +440,13 @@ export function overlayMarkup(state, ui) {
       out += `<circle class="ghost-joint" cx="${px(x)}" cy="${px(y)}" r="4.5"/>`;
       out += `<path class="snap-cross" d="M${px(x - 11)} ${px(y)}h5M${px(x + 6)} ${px(y)}h5M${px(x)} ${px(y - 11)}v5M${px(x)} ${px(y + 6)}v5"/>`;
     }
-    out += `<text class="coord-tag" x="${px(x + 12)}" y="${px(y + 20)}">(${fmt(ui.snap.x)}, ${fmt(ui.snap.y)})</text>`;
+    out += coordTag(x, y, ui.snap, ui.touch);
+  }
+
+  // moving a joint: where it is now
+  if (ui.drag?.type === 'joint' && ui.drag.moved) {
+    const j = jointById(model, ui.drag.id);
+    if (j) out += coordTag(...toScreen(view, j.x, j.y), j, ui.touch);
   }
 
   if ((tool === 'support' || tool === 'load') && ui.hoverJoint) {

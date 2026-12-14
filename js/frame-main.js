@@ -64,7 +64,7 @@ const store = createStore({
   toolOptions: { supportType: 'fixed', Fx: 10, Fy: 0, Mj: 0, P: 20, w1: 10, w2: 10, k: 1 },
   exists: (f, sel) => (sel.kind === 'joint' ? f.joints : sel.kind === 'member' ? f.members : f.memberLoads).some((o) => o.id === sel.id),
 });
-const ui = { cursor: null, world: null, snap: null, hoverJoint: null, memberHover: null, chainStart: null, drag: null, spaceDown: false };
+const ui = { cursor: null, world: null, snap: null, hoverJoint: null, memberHover: null, chainStart: null, drag: null, press: null, drawFrom: null, touch: false, spaceDown: false };
 const size = { w: 0, h: 0 };
 
 let cache = { rev: -1, value: null };
@@ -208,7 +208,7 @@ const actions = {
     store.set({ panelTab: store.state.panelTab === 'properties' ? 'results' : 'properties' });
   },
   setTool(tool) {
-    Object.assign(ui, { chainStart: null, snap: null, hoverJoint: null, memberHover: null });
+    Object.assign(ui, { chainStart: null, snap: null, hoverJoint: null, memberHover: null, press: null, drawFrom: null });
     store.set({ tool });
   },
   undo() {
@@ -291,7 +291,7 @@ const actions = {
 // ───────── components ─────────
 
 const panel = createFramePanel({ root: $('#panel'), store, toast, actions, analysis: getAnalysis });
-initMobile({ store });
+initMobile({ store, actions });
 const toolbar = createFrameToolbar({ railEl: $('#toolbar'), optionsEl: $('#tool-options'), store, ui, actions, toast });
 createFrameEditor({ svg, store, ui, toast, requestRender, actions });
 

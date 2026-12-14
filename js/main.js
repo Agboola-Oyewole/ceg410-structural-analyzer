@@ -37,7 +37,7 @@ const toast = createToaster($('#toasts'));
 
 const restored = files.restoreAutosave();
 const store = createStore({ model: restored ?? createModel(), view: createView() });
-const ui = { cursor: null, world: null, snap: null, hoverJoint: null, chainStart: null, drag: null, spaceDown: false };
+const ui = { cursor: null, world: null, snap: null, hoverJoint: null, chainStart: null, drag: null, press: null, drawFrom: null, touch: false, spaceDown: false };
 const size = { w: 0, h: 0 };
 let autoView = null; // the last fitted view: kept fitted on resize until the user pans or zooms
 
@@ -204,9 +204,7 @@ const actions = {
     store.set({ cut: null });
   },
   setTool(tool) {
-    ui.chainStart = null;
-    ui.snap = null;
-    ui.hoverJoint = null;
+    Object.assign(ui, { chainStart: null, snap: null, hoverJoint: null, press: null, drawFrom: null });
     store.set({ tool });
   },
   undo() {
@@ -275,7 +273,7 @@ const actions = {
 // ───────── components ─────────
 
 const panel = createPanel({ root: $('#panel'), store, toast, actions, results: { analysis: getAnalysis, section: getSection } });
-initMobile({ store });
+initMobile({ store, actions });
 const toolbar = createToolbar({ railEl: $('#toolbar'), optionsEl: $('#tool-options'), store, ui, actions, toast });
 createEditor({ svg, store, ui, toast, requestRender, actions });
 

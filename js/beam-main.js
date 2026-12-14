@@ -59,7 +59,7 @@ const store = createStore({
   toolOptions: { supportType: 'pin', P: 10, w1: 5, w2: 5, M: 10 },
   exists: (b, sel) => Boolean(B.itemById(b, sel.id)),
 });
-const ui = { cursor: null, world: null, beamX: null, drag: null, spaceDown: false };
+const ui = { cursor: null, world: null, beamX: null, drag: null, press: null, touch: false, spaceDown: false };
 const size = { w: 0, h: 0 };
 let autoView = null; // the last fitted view: kept fitted on resize until the user pans or zooms
 
@@ -208,6 +208,7 @@ const actions = {
   },
   setTool(tool) {
     ui.beamX = null;
+    ui.press = null;
     store.set({ tool });
   },
   undo() {
@@ -283,7 +284,7 @@ const actions = {
 // ───────── components ─────────
 
 const panel = createBeamPanel({ root: $('#panel'), store, toast, actions, analysis: getAnalysis });
-initMobile({ store });
+initMobile({ store, actions });
 const toolbar = createBeamToolbar({ railEl: $('#toolbar'), optionsEl: $('#tool-options'), store, actions, toast });
 createBeamEditor({ svg, store, ui, toast, requestRender, actions });
 

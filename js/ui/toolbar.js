@@ -23,8 +23,8 @@ export function hintFor(tool, state, ui) {
     case 'member': {
       const start = ui.chainStart && M.jointById(state.model, ui.chainStart);
       return start
-        ? `Drawing from joint ${start.label}. Click the next point · Esc or right-click to finish.`
-        : 'Click a start point, then keep clicking to chain members. New joints are created automatically.';
+        ? `Drawing from joint ${start.label}. Click the next point, or drag a new member · Esc or right-click to finish.`
+        : 'Drag from point to point to draw a member, or click point after point to chain members. Joints are added for you.';
     }
     case 'support':
       return `Click a joint to give it a ${M.SUPPORT_TYPES[state.toolOptions.supportType].label.toLowerCase()} support.`;
@@ -109,7 +109,7 @@ export function createToolbar({ railEl, optionsEl, store, ui, actions, toast }) 
       const start = ui.chainStart && M.jointById(store.state.model, ui.chainStart);
       const html = start
         ? `Drawing from <b>${esc(start.label)}</b> <button class="btn btn-outline btn-sm" type="button" data-opt-action="finish">Finish (Esc)</button>`
-        : 'Click to start · each click adds a member';
+        : 'Drag from point to point';
       if (chain.dataset.html !== html) {
         chain.innerHTML = html;
         chain.dataset.html = html;
