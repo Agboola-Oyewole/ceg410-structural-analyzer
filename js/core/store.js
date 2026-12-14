@@ -119,6 +119,20 @@ export function createStore({ model, view, settings = {}, toolOptions, exists = 
       return entry.label;
     },
 
+    /** How many undo steps there are now; see rollback(). */
+    get depth() {
+      return undoStack.length;
+    },
+
+    /** Quietly drop the changes made since the undo depth was `depth` (a pinch's first finger). */
+    rollback(depth) {
+      if (undoStack.length <= depth) return;
+      state.model = undoStack[depth].model;
+      undoStack.length = depth;
+      pruneSelection();
+      emit('model');
+    },
+
     /** Increases on every model change; used to cache the analysis. */
     get revision() {
       return revision;

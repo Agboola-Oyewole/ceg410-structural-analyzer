@@ -144,58 +144,107 @@ function bottomSheet(app) {
   PHONE.addEventListener('change', () => set('closed'));
 }
 
-/** Two fingers on the canvas: pinch to zoom, move to pan. */
+/**
+ * Two fingers on the canvas: pinch to zoom, move to pan. Once a pinch starts
+ * the wrapper holds both fingers, so they stay tracked when they slide onto
+ * the toolbar or the panel (or the shape under them is redrawn), and the
+ * finger left after a pinch pans. Whatever the first finger did before the
+ * second landed (select, add, delete) is taken back.
+ */
 function pinchZoom(store) {
   const wrap = document.querySelector('#canvas-wrap');
   const svg = document.querySelector('#canvas');
   if (!wrap || !svg) return;
-  const fingers = new Map();
-  let start = null;
+  const fingers = new Map(); // pointerId → [x, y] on the canvas
+  let start = null; // the view and the fingers when they last changed, while a pinch is on
+  let first = null; // what the first finger found: { at, selection, depth }
+  const UNDO_WITHIN = 400; // ms: a second finger this soon means a pinch, not an edit
+
   const local = (e) => {
     const r = svg.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
   };
   const shape = () => {
     const [a, b] = [...fingers.values()];
+    if (!b) return { d: 0, mx: a[0], my: a[1] };
     return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 };
   };
+  const rebase = () => {
+    start = fingers.size ? { view: store.state.view, ...shape() } : null;
+  };
+  const hold = (id) => {
+    try {
+      wrap.setPointerCapture(id);
+    } catch {
+      /* already lifted */
+    }
+  };
+
+  // a touch that begins with no other finger down: forget any finger whose lift was missed
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType !== 'touch' || !e.isPrimary || !e.isTrusted) return;
+      fingers.clear();
+      start = null;
+    },
+    true,
+  );
+
   // capture on the wrapper runs before the editor's own listeners on the svg
   wrap.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.pointerType !== 'touch' || !e.isTrusted) return;
+      if (e.pointerType !== 'touch' || !e.isTrusted || !svg.contains(e.target)) return; // not a finger on a button
+      if (!fingers.size) first = { at: e.timeStamp, selection: store.state.selection, depth: store.depth };
       fingers.set(e.pointerId, local(e));
-      if (fingers.size === 2) {
-        // take the first finger back from the editor (ends its pan or drag)
-        const [first] = fingers.keys();
-        svg.dispatchEvent(new PointerEvent('pointercancel', { pointerId: first, pointerType: 'touch', bubbles: true }));
-        start = { view: store.state.view, ...shape() };
+      if (fingers.size === 1 && !start) return; // one finger: the editor's
+      e.stopPropagation();
+      if (!start) {
+        // the pinch begins: take the first finger back from the editor (ends its pan, drag or press)…
+        const [id] = fingers.keys();
+        svg.dispatchEvent(new PointerEvent('pointercancel', { pointerId: id, pointerType: 'touch', bubbles: true }));
+        // …and undo what it did on landing
+        if (first && e.timeStamp - first.at < UNDO_WITHIN) {
+          store.rollback(first.depth);
+          if (store.state.selection !== first.selection) store.set({ selection: first.selection });
+        }
       }
-      if (fingers.size >= 2) e.stopPropagation();
+      for (const id of fingers.keys()) hold(id);
+      rebase();
     },
     true,
   );
-  wrap.addEventListener(
+
+  const apply = () => {
+    const now = shape();
+    const v = start.d && now.d ? zoomAt(start.view, now.d / start.d, start.mx, start.my) : start.view;
+    store.set({ view: { ...v, ox: v.ox + now.mx - start.mx, oy: v.oy + now.my - start.my } });
+  };
+  window.addEventListener(
     'pointermove',
     (e) => {
       if (!fingers.has(e.pointerId) || !e.isTrusted) return;
       fingers.set(e.pointerId, local(e));
-      if (!start || fingers.size < 2) return;
+      if (!start) return;
       e.stopPropagation();
-      const now = shape();
-      const v = zoomAt(start.view, now.d / start.d, start.mx, start.my);
-      store.set({ view: { ...v, ox: v.ox + now.mx - start.mx, oy: v.oy + now.my - start.my } });
+      apply();
     },
     true,
   );
   const lift = (e) => {
     if (!fingers.has(e.pointerId) || !e.isTrusted) return;
     fingers.delete(e.pointerId);
-    if (start) e.stopPropagation();
-    if (!fingers.size) start = null;
+    if (!start) return;
+    e.stopPropagation();
+    rebase(); // the finger left carries on as a pan
   };
-  wrap.addEventListener('pointerup', lift, true);
-  wrap.addEventListener('pointercancel', lift, true);
+  window.addEventListener('pointerup', lift, true);
+  window.addEventListener('pointercancel', lift, true);
+
+  // Safari: never zoom the page itself, even when a finger is on a button
+  wrap.addEventListener('gesturestart', (e) => e.preventDefault());
+  wrap.addEventListener('gesturechange', (e) => e.preventDefault());
 }
 
 const KIND_NAMES = { joint: 'Joint', member: 'Member', support: 'Support', load: 'Load', mload: 'Load' };

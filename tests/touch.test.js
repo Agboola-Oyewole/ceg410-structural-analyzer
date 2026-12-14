@@ -36,3 +36,20 @@ test('distance to a segment', () => {
   assert.equal(segmentDistance([-4, 3], [0, 0], [10, 0]), 5); // past the end: to the end point
   assert.equal(segmentDistance([1, 1], [2, 2], [2, 2]), Math.SQRT2); // a point
 });
+
+test('a pinch takes back what its first finger did, and nothing earlier', async () => {
+  const { createStore } = await import('../js/core/store.js');
+  const store = createStore({ model: { joints: [], members: [] }, view: null });
+  store.commit('Add joint', (m) => m.joints.push({ id: 'j1', x: 0, y: 0 }));
+  const depth = store.depth;
+  store.commit('Add joint', (m) => m.joints.push({ id: 'j2', x: 3, y: 0 })); // the first finger
+  store.commit('Add joint', (m) => m.joints.push({ id: 'j3', x: 6, y: 0 }));
+  store.rollback(depth);
+  assert.deepEqual(store.state.model.joints.map((j) => j.id), ['j1']);
+  assert.equal(store.depth, depth);
+  assert.equal(store.canRedo, false); // nothing to redo: the pinch left no trace
+  store.rollback(depth); // nothing more to take back
+  assert.deepEqual(store.state.model.joints.map((j) => j.id), ['j1']);
+  assert.equal(store.undo(), 'Add joint');
+  assert.equal(store.state.model.joints.length, 0);
+});

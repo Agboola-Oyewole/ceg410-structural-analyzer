@@ -355,7 +355,7 @@ export function createEditor({ svg, store, ui, toast, requestRender, actions }) 
     }
     if (d.type === 'joint') store.endLive();
     if (d.type === 'cut') finishCut(d);
-    if (d.type === 'pan' && !d.moved && d.miss) toast(ui.touch ? d.miss.replace('Click', 'Tap') : d.miss);
+    if (d.type === 'pan' && !d.moved && d.miss && e.type === 'pointerup') toast(ui.touch ? d.miss.replace('Click', 'Tap') : d.miss);
     requestRender();
   }
   svg.addEventListener('pointerup', (e) => (ui.press?.id === e.pointerId ? endPress(e) : endDrag(e)));
